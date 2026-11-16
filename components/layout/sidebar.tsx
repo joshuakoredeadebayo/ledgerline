@@ -20,8 +20,10 @@ const NAV: { href: string; label: string; icon: typeof LayoutDashboard; permissi
 
 const itemClass = (active: boolean) =>
   cn(
-    "flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-[15px] font-medium transition-colors",
-    active ? "bg-accent-500 text-white shadow-lg shadow-black/25" : "text-white/80 hover:bg-white/10 hover:text-white"
+    "relative flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-[15px] font-medium transition-colors",
+    active
+      ? "bg-white/[0.12] text-white before:absolute before:bottom-2.5 before:left-0 before:top-2.5 before:w-[3px] before:rounded-full before:bg-accent-300"
+      : "text-white/70 hover:bg-white/[0.07] hover:text-white"
   );
 
 /** The dark navigation rail down the left of every page, with a soft curve of brand blue at the bottom. */
@@ -31,10 +33,8 @@ export function Sidebar({ role }: { role: Role }) {
 
   return (
     <aside className="relative flex h-full w-60 shrink-0 flex-col overflow-hidden bg-gradient-to-b from-navy-900 via-navy-950 to-navy-950 print:hidden">
-      <svg aria-hidden viewBox="0 0 240 420" preserveAspectRatio="none" className="pointer-events-none absolute bottom-0 left-0 h-[58%] w-full">
-        <path d="M0 170 C 60 180, 160 250, 240 340 L240 420 L0 420 Z" fill="#100DED" opacity="0.85" />
-        <path d="M0 250 C 70 262, 150 318, 240 388 L240 420 L0 420 Z" fill="#02007C" opacity="0.75" />
-      </svg>
+      {/* A faint glow low on the left, well behind the text, instead of a solid curve across the labels. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_55%_at_0%_100%,rgba(16,13,237,0.30),transparent_65%)]" />
 
       <div className="relative z-10 px-5 pb-3 pt-6">
         <Link href="/dashboard" aria-label="Ledgerline home">

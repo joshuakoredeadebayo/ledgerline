@@ -27,8 +27,8 @@ export function Topbar({ organizationName, email, role }: { organizationName: st
         <NotificationBell />
         <DropdownMenu.Root>
           <DropdownMenu.Trigger className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2.5 text-sm text-ink-700 hover:bg-ink-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent-500 text-sm font-semibold text-white">{initial}</span>
-            <span className="hidden max-w-[11rem] truncate font-medium text-ink-900 lg:block">{email}</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-navy-900 text-[13px] font-semibold text-white">{initial}</span>
+            <span className="hidden max-w-[11rem] truncate text-[13px] font-medium text-ink-600 lg:block">{email}</span>
             <ChevronDown className="h-4 w-4 text-ink-400" />
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>

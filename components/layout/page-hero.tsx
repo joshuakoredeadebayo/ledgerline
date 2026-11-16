@@ -30,14 +30,14 @@ export function PageHero({
   return (
     <section
       className={cn(
-        "relative overflow-hidden rounded-2xl bg-gradient-to-r from-accent-500 via-[#0c09cf] to-navy-800 px-7 py-6 text-white shadow-hero print:hidden sm:px-8",
+        "relative overflow-hidden rounded-2xl bg-gradient-to-r from-navy-800 via-navy-900 to-navy-950 px-7 py-5 text-white shadow-hero print:hidden sm:px-8",
         className
       )}
     >
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(55%_140%_at_100%_0%,rgba(16,13,237,0.55),transparent_65%)]" />
       <svg aria-hidden viewBox="0 0 1200 220" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
-        <path d="M640 220 C 760 150, 860 70, 980 96 S 1130 40, 1200 0 L1200 220 Z" fill="#02007C" opacity="0.38" />
-        <path d="M820 220 C 900 170, 980 140, 1060 150 S 1160 120, 1200 90 L1200 220 Z" fill="#010146" opacity="0.4" />
-        <path d="M-40 0 C 120 40, 300 20, 470 -10 L470 -20 L-40 -20 Z" fill="#ffffff" opacity="0.06" />
+        <path d="M700 220 C 820 160, 920 90, 1040 110 S 1160 60, 1200 30 L1200 220 Z" fill="#ffffff" opacity="0.04" />
+        <path d="M880 220 C 950 180, 1020 160, 1090 168 S 1170 140, 1200 120 L1200 220 Z" fill="#ffffff" opacity="0.05" />
       </svg>
 
       <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
@@ -50,8 +50,8 @@ export function PageHero({
               {back.label}
             </Link>
           )}
-          <h1 className="text-[1.9rem] font-bold leading-tight tracking-tight text-white">{title}</h1>
-          {description && <p className="mt-1.5 max-w-3xl text-[15px] leading-relaxed text-white/85">{description}</p>}
+          <h1 className="text-[1.65rem] font-semibold leading-tight tracking-tight text-white">{title}</h1>
+          {description && <p className="mt-1 max-w-3xl text-[14.5px] leading-relaxed text-white/75">{description}</p>}
         </div>
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
       </div>
