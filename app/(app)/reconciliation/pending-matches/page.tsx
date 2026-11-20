@@ -8,7 +8,7 @@ import { ConfidenceScore } from "@/components/reconciliation/confidence-score";
 import { EmptyState } from "@/components/shared/empty-state";
 import { BulkConfirmBar, PendingMatchActions } from "@/components/reconciliation/pending-match-actions";
 
-import { PageHero, HERO_BUTTON } from "@/components/layout/page-hero";
+import { PageHeader, PRIMARY_LINK } from "@/components/layout/page-header";
 const PAGE_SIZE = 50;
 const BULK_THRESHOLD = 0.95;
 
@@ -58,7 +58,7 @@ export default async function PendingMatchesPage({ searchParams }: { searchParam
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <PageHero
+      <PageHeader
         back={{ href: "/reconciliation", label: "Reconciliation" }}
         title="Matches pending review"
         description={`${total.toLocaleString()} suggested match${total === 1 ? "" : "es"}, highest confidence first. Confirm or reject them here, or open the account to see them in context.`}

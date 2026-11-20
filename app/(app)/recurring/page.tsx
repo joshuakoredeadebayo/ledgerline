@@ -11,7 +11,7 @@ import { Badge, type BadgeStatus } from "@/components/ui/badge";
 import { isMissingTable } from "@/lib/safe-query";
 import { RecurringActions } from "@/components/recurring/recurring-actions";
 
-import { PageHero, HERO_BUTTON } from "@/components/layout/page-hero";
+import { PageHeader, PRIMARY_LINK } from "@/components/layout/page-header";
 const STATUS: Record<string, { status: BadgeStatus; label: string }> = {
   active: { status: "matched", label: "Active" },
   paused: { status: "pending", label: "Paused" },
@@ -45,12 +45,12 @@ export default async function RecurringPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <PageHero
+      <PageHeader
         title="Recurring entries"
-        description={<>Rent, subscriptions, salaries and other regular entries. Each one prepares a <span className="font-semibold text-white">draft</span> journal entry on its date, which you review before posting. Nothing is posted automatically.</>}
+        description={<>Rent, subscriptions, salaries and other regular entries. Each one prepares a <span className="font-semibold text-ink-800">draft</span> journal entry on its date, which you review before posting. Nothing is posted automatically.</>}
         actions={
           canEdit && !missing ? (
-            <Link href="/recurring/new" className={HERO_BUTTON}>
+            <Link href="/recurring/new" className={PRIMARY_LINK}>
               <Plus className="h-4 w-4" />
               New recurring entry
             </Link>

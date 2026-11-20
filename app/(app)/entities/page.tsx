@@ -9,7 +9,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { CreateEntityForm } from "@/components/entities/create-entity-form";
 import { ConnectBankButton } from "@/components/plaid/connect-bank-button";
 
-import { PageHero, HERO_BUTTON } from "@/components/layout/page-hero";
+import { PageHeader, PRIMARY_LINK } from "@/components/layout/page-header";
 function Chip({ tone, children }: { tone: "ok" | "warn" | "muted"; children: React.ReactNode }) {
   const styles = {
     ok: "bg-status-matchedBg text-status-matched",
@@ -96,7 +96,7 @@ export default async function EntitiesPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <PageHero title="Entities" description="Legal entities within your organization. Each one has its own chart of accounts and books." />
+      <PageHeader title="Entities" description="Legal entities within your organization. Each one has its own chart of accounts and books." />
 
       {canManage && (
         <div className="flex flex-wrap gap-3">

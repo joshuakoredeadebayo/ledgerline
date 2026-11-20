@@ -35,7 +35,10 @@ as $$
         exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'recurring_templates')
         and exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'job_runs')),
       ('0020', 'Fast search',
-        exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'transactions_description_trgm_idx'))
+        exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'transactions_description_trgm_idx')),
+      ('0021', 'Reminders and budgets',
+        exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'external_documents')
+        and exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'budgets'))
   )
   select migration, description, applied from checks order by migration;
 $$;

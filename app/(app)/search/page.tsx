@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentMembership } from "@/lib/actions/membership";
 import { formatCurrency } from "@/lib/utils";
 import { likePattern } from "@/lib/search";
-import { PageHero } from "@/components/layout/page-hero";
+import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 
 const LIMIT = 8;
@@ -43,7 +43,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const membership = await getCurrentMembership();
   if (!membership) return null;
 
-  const hero = <PageHero title="Search" description={term.length >= 2 ? <>Results for “{term}”.</> : "Type at least two characters in the box at the top, or press / to jump to it."} />;
+  const hero = <PageHeader title="Search" description={term.length >= 2 ? <>Results for “{term}”.</> : "Type at least two characters in the box at the top, or press / to jump to it."} />;
   if (term.length < 2) {
     return (
       <div className="mx-auto max-w-6xl space-y-6">

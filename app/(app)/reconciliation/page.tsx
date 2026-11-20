@@ -6,7 +6,7 @@ import { AlertTriangle, ClipboardCheck, GitMerge, Landmark } from "lucide-react"
 import { KpiCard } from "@/components/dashboard/kpi-card";
 import { getAttentionCounts, monthLabel } from "@/lib/attention-counts";
 
-import { PageHero, HERO_BUTTON } from "@/components/layout/page-hero";
+import { PageHeader, PRIMARY_LINK } from "@/components/layout/page-header";
 export default async function ReconciliationPage() {
   const supabase = await createClient();
   const counts = await getAttentionCounts();
@@ -69,7 +69,7 @@ export default async function ReconciliationPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <PageHero title="Reconciliation" description="What needs attention, and the accounts you can match." />
+      <PageHeader title="Reconciliation" description="What needs attention, and the accounts you can match." />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <KpiCard

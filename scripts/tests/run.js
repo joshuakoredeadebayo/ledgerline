@@ -21,21 +21,36 @@ fs.mkdirSync(out, { recursive: true });
 // ── compile the pure TypeScript modules with the compiler that ships with the project ──
 const sucrase = require(path.join(root, "node_modules/sucrase"));
 const compiled = {};
-for (const f of ["recurring", "recurring-engine", "fetch-all", "vat", "journal-math", "balance-rec", "statement-import", "csv", "cron/maintenance", "search"]) {
+for (const f of ["recurring", "recurring-engine", "fetch-all", "vat", "journal-math", "balance-rec", "statement-import", "csv", "cron/maintenance", "search", "reminders", "reminders-engine", "quickbooks/documents"]) {
   const src = fs.readFileSync(path.join(root, "lib", `${f}.ts`), "utf8");
-  const file = path.join(out, f.replace("/", "__") + ".js");
+  const file = path.join(out, f.replace(/\//g, "__") + ".js");
   fs.writeFileSync(file, sucrase.transform(src, { transforms: ["typescript", "imports"] }).code);
   compiled[f] = file;
 }
 const stubNotify = path.join(out, "notify-stub.js");
 const notes = [];
-fs.writeFileSync(stubNotify, "module.exports={notify:async(_s,i)=>{global.__notes.push(i)}}");
+fs.writeFileSync(stubNotify, `module.exports={
+  notify: async (db, i) => {
+    global.__notes.push(i);
+    // act like the real thing: one notification row per person, never twice for the same key
+    const rows = db && db.t && db.t.notifications;
+    if (rows) for (const u of i.recipientIds) if (!rows.some((r) => r.user_id === u && r.dedupe_key === (i.dedupeKey ?? null)) || !i.dedupeKey) rows.push({ user_id: u, dedupe_key: i.dedupeKey ?? null });
+  },
+  adminEmailResolver: () => async () => new Map(),
+};`);
+const stubUtils = path.join(out, "utils-stub.js");
+fs.writeFileSync(stubUtils, "module.exports={formatCurrency:(n,c)=>new Intl.NumberFormat('en-US',{style:'currency',currency:c}).format(n)}");
+const stubQb = path.join(out, "qb-client-stub.js");
+fs.writeFileSync(stubQb, "module.exports={getValidAccessToken:async()=>'t',queryQuickBooks:async()=>[]}");
 global.__notes = notes;
 const original = Module._resolveFilename;
 Module._resolveFilename = function (request, ...rest) {
   const map = { "@/lib/recurring": "recurring", "@/lib/fetch-all": "fetch-all", "@/lib/vat": "vat" };
   if (map[request]) return compiled[map[request]];
   if (request === "@/lib/notifications") return stubNotify;
+  if (request === "@/lib/utils") return stubUtils;
+  if (request === "@/lib/quickbooks/client") return stubQb;
+  if (request === "@/lib/reminders") return compiled["reminders"];
   return original.call(this, request, ...rest);
 };
 const L = (name) => require(compiled[name]);
@@ -172,6 +187,164 @@ test("search: typed %, _ and \\ are searched for, not treated as wildcards", () 
   assert.strictEqual(likePattern("uber"), "%uber%");
   assert.strictEqual(likePattern("50%_off"), "%50\\%\\_off%");
   assert.strictEqual(likePattern("a\\b"), "%a\\\\b%");
+});
+
+
+// ═══ Reminders ═══
+test("reminders: ISO weeks, so a weekly reminder never repeats within a week or skips a year boundary", () => {
+  const { weekKey } = L("reminders");
+  assert.strictEqual(weekKey("2026-01-01"), "2026-W01");
+  assert.strictEqual(weekKey("2025-12-29"), "2026-W01");
+  assert.strictEqual(weekKey("2026-12-31"), "2026-W53");
+  assert.strictEqual(weekKey("2027-01-01"), "2026-W53");
+  assert.strictEqual(weekKey("2024-12-30"), "2025-W01");
+  assert.strictEqual(weekKey("2026-11-16"), weekKey("2026-11-22")); // Monday and Sunday of one week
+  assert.notStrictEqual(weekKey("2026-11-22"), weekKey("2026-11-23"));
+});
+test("reminders: budget levels (warn at the alert share, 'over' at the limit, never for a zero limit)", () => {
+  const { budgetLevel } = L("reminders");
+  assert.strictEqual(budgetLevel(79.99, 100, 80), null);
+  assert.strictEqual(budgetLevel(80, 100, 80), "near");
+  assert.strictEqual(budgetLevel(99.99, 100, 80), "near");
+  assert.strictEqual(budgetLevel(100, 100, 80), "over");
+  assert.strictEqual(budgetLevel(250, 100, 80), "over");
+  assert.strictEqual(budgetLevel(50, 0, 80), null);
+  assert.strictEqual(budgetLevel(0.1 + 0.2, 0.3, 100), "over"); // cents, not floating point
+});
+test("quickbooks documents: invoices and bills are read into rows; broken records are skipped", () => {
+  const d = L("quickbooks/documents");
+  const item = { id: "Q1", organization_id: "O1", entity_id: "E1" };
+  const inv = d.mapInvoice(item, { Id: "77", DocNumber: "INV-9", CustomerRef: { name: "Acme Ltd" }, TxnDate: "2026-10-01", DueDate: "2026-10-31", TotalAmt: 1250.5, Balance: "1250.50", CurrencyRef: { value: "NGN" } }, "NOW");
+  assert.deepStrictEqual([inv.kind, inv.qb_id, inv.party_name, inv.due_date, inv.balance, inv.currency, inv.entity_id], ["invoice", "77", "Acme Ltd", "2026-10-31", 1250.5, "NGN", "E1"]);
+  const bill = d.mapBill(item, { Id: 5, VendorRef: { name: "Landlord" }, DueDate: "2026-11-30T00:00:00Z", TotalAmt: 100, Balance: 100 }, "NOW");
+  assert.deepStrictEqual([bill.kind, bill.party_name, bill.due_date, bill.currency], ["bill", "Landlord", "2026-11-30", "USD"]);
+  assert.strictEqual(d.mapInvoice(item, { DocNumber: "no id" }), null);
+  assert.strictEqual(d.mapInvoice(item, { Id: "1", TotalAmt: "abc", Balance: null }, "N").balance, 0);
+  assert.ok(d.documentQuery("Invoice", null, 1).includes("WHERE Balance > '0'"));
+  assert.ok(d.documentQuery("Bill", "2026-11-01T00:00:00.000Z", 1001).includes("Metadata.LastUpdatedTime >= '2026-11-01T00:00:00.000Z'"));
+  assert.ok(d.documentQuery("Bill", null, 1001).includes("STARTPOSITION 1001 MAXRESULTS 1000"));
+});
+
+function makeRemindersDb({ orgs = 0, docRows = [], budgetRows = [], entities = [], exceptions = [], closeItems = [], settings = [], members = [] }) {
+  const t = { reminder_settings: settings, accounts: [{ id: "ACC1", name: "Operating card" }], entities, exceptions, close_checklist_items: closeItems, organization_members: members, organizations: Array.from({ length: orgs }, (_, i) => ({ id: "O" + i, name: "Org " + i })), notifications: [] };
+  const stats = { calls: 0, clock: 0 };
+  const rpcs = { document_reminders: docRows, budget_status: budgetRows };
+  function from(table) {
+    stats.calls++; stats.clock++;
+    const st = { filters: [], orders: [], range: null };
+    const run = () => {
+      let rows = t[table].filter((r) => st.filters.every((f) => f(r)));
+      for (const [k, asc] of [...st.orders].reverse()) rows = [...rows].sort((a, b) => (a[k] < b[k] ? -1 : a[k] > b[k] ? 1 : 0) * (asc ? 1 : -1));
+      if (st.range) rows = rows.slice(st.range[0], st.range[1] + 1);
+      return { data: rows, error: null };
+    };
+    const b = {
+      select() { return b; }, order(k, o) { st.orders.push([k, o?.ascending !== false]); return b; }, range(a, c) { st.range = [a, c]; return b; },
+      eq(k, v) { st.filters.push((r) => r[k] === v); return b; }, neq(k, v) { st.filters.push((r) => r[k] !== v); return b; },
+      in(k, v) { st.filters.push((r) => v.includes(r[k])); return b; }, lt(k, v) { st.filters.push((r) => r[k] < v); return b; },
+      is(k, v) { st.filters.push((r) => (v === null ? r[k] == null : r[k] === v)); return b; },
+      not(k, op, v) { st.filters.push((r) => (op === "is" && v === null ? r[k] != null : r[k] !== v)); return b; },
+      then(res, rej) { Promise.resolve().then(() => { try { res(run()); } catch (e) { rej && rej(e); } }); },
+    };
+    return b;
+  }
+  return { t, from, stats, rpc: async (name) => { stats.calls++; stats.clock++; return { data: rpcs[name] ?? [], error: null }; } };
+}
+const remind = (db, opts) => L("reminders-engine").runReminders(db, { today: "2026-11-18", ...opts });
+const team = (org) => [
+  { organization_id: org, user_id: org + "-owner", role: "owner", joined_at: "x" }, { organization_id: org, user_id: org + "-acct", role: "accountant", joined_at: "x" },
+  { organization_id: org, user_id: org + "-aud", role: "auditor", joined_at: "x" },
+];
+
+test("reminders: overdue invoices, bills, budgets, VAT and overdue tasks each produce one clear reminder to the right people", async () => {
+  const db = makeRemindersDb({
+    orgs: 1, members: team("O0"),
+    docRows: [
+      { organization_id: "O0", kind: "invoice", currency: "USD", n: 2, total: 1200, oldest: "2026-10-01" },
+      { organization_id: "O0", kind: "invoice", currency: "NGN", n: 1, total: 300000, oldest: "2026-11-10" },
+      { organization_id: "O0", kind: "bill", currency: "USD", n: 1, total: 500, oldest: "2026-11-20" },
+    ],
+    budgetRows: [
+      { budget_id: "B1", organization_id: "O0", entity_id: "E1", account_id: "ACC1", amount: 1000, alert_percent: 80, spent: 850 },
+      { budget_id: "B2", organization_id: "O0", entity_id: "E1", account_id: "ACC1", amount: 1000, alert_percent: 80, spent: 1200 },
+      { budget_id: "B3", organization_id: "O0", entity_id: "E1", account_id: "ACC1", amount: 1000, alert_percent: 80, spent: 100 },
+    ],
+    entities: [{ id: "E1", name: "PayRoll", organization_id: "O0", vat_registered: true, archived_at: null }],
+    exceptions: [{ id: "X1", assigned_to: "U9", status: "open", due_date: "2026-11-01", entities: { organization_id: "O0" } }, { id: "X2", assigned_to: "U9", status: "open", due_date: "2026-11-02", entities: { organization_id: "O0" } }],
+  });
+  const r = await remind(db, {});
+  const byKind = (k) => global.__notes.filter((n) => n.dedupeKey.startsWith(k));
+  assert.strictEqual(r.candidates, 6); // invoices, bills, 2 budgets, VAT (due 21 Nov), tasks
+  assert.match(byKind("inv-overdue")[0].title, /3 invoices are overdue/);
+  assert.ok(/\$1,200\.00 and/.test(byKind("inv-overdue")[0].body), "amounts in different currencies are shown separately, never added");
+  assert.strictEqual(byKind("budget:B1")[0].dedupeKey, "budget:B1:2026-11:near");
+  assert.strictEqual(byKind("budget:B2")[0].dedupeKey, "budget:B2:2026-11:over");
+  assert.strictEqual(byKind("budget:B3").length, 0);
+  assert.match(byKind("vat:")[0].title, /VAT return for PayRoll is due/);
+  assert.deepStrictEqual(byKind("tasks-overdue")[0].recipientIds, ["U9"]);
+  assert.deepStrictEqual(byKind("inv-overdue")[0].recipientIds.sort(), ["O0-acct", "O0-owner"], "the auditor is not nagged");
+});
+test("reminders: a reminder is sent once; a second run the same day does nothing, and invoices come round again the following week", async () => {
+  const docRows = [{ organization_id: "O0", kind: "invoice", currency: "USD", n: 1, total: 50, oldest: "2026-10-01" }];
+  const db = makeRemindersDb({ orgs: 1, members: team("O0"), docRows });
+  const first = await remind(db, {});
+  assert.strictEqual(first.sent, 1);
+  const again = await remind(db, {});
+  assert.strictEqual(again.sent, 0);
+  assert.strictEqual(again.skippedAlreadySent, 1);
+  assert.strictEqual((await remind(db, { today: "2026-11-20" })).sent, 0); // same ISO week
+  assert.strictEqual((await remind(db, { today: "2026-11-23" })).sent, 1); // next Monday: a fresh reminder
+});
+test("reminders: an organization that turned a reminder off does not get it", async () => {
+  const db = makeRemindersDb({
+    orgs: 2, members: [...team("O0"), ...team("O1")],
+    settings: [{ organization_id: "O0", budgets: false, vat: true, tasks: true }],
+    budgetRows: [
+      { budget_id: "B1", organization_id: "O0", entity_id: "E1", account_id: "ACC1", amount: 100, alert_percent: 80, spent: 500 },
+      { budget_id: "B2", organization_id: "O1", entity_id: "E2", account_id: "ACC1", amount: 100, alert_percent: 80, spent: 500 },
+    ],
+  });
+  global.__notes.length = 0;
+  await remind(db, {});
+  assert.deepStrictEqual(global.__notes.filter((n) => n.dedupeKey.startsWith("budget:")).map((n) => n.organizationId), ["O1"]);
+});
+test("reminders: 3,000 organizations with overdue invoices and bills need only a couple of hundred database calls in total", async () => {
+  const docRows = [];
+  const members = [];
+  for (let o = 0; o < 3000; o++) {
+    docRows.push({ organization_id: "O" + o, kind: "invoice", currency: "USD", n: 3, total: 900, oldest: "2026-10-01" }, { organization_id: "O" + o, kind: "bill", currency: "USD", n: 2, total: 400, oldest: "2026-11-19" });
+    members.push(...team("O" + o));
+  }
+  const db = makeRemindersDb({ orgs: 3000, docRows, members });
+  global.__notes.length = 0;
+  const t0 = Date.now();
+  const r = await remind(db, {});
+  assert.strictEqual(r.sent, 6000);
+  assert.ok(db.stats.calls < 400, `too many database calls: ${db.stats.calls}`);
+  assert.ok(db.stats.calls / r.sent < 0.1);
+  const again = await remind(db, {});
+  assert.strictEqual(again.sent, 0);
+  assert.strictEqual(again.skippedAlreadySent, 6000);
+  assert.ok(Date.now() - t0 < 20000);
+});
+test("reminders: a run cut off by its time budget is finished by the next run, with nothing sent twice", async () => {
+  const docRows = [];
+  const members = [];
+  for (let o = 0; o < 600; o++) { docRows.push({ organization_id: "O" + o, kind: "invoice", currency: "USD", n: 1, total: 10, oldest: "2026-10-01" }); members.push(...team("O" + o)); }
+  const db = makeRemindersDb({ orgs: 600, docRows, members });
+  global.__notes.length = 0;
+  const realNow = Date.now;
+  let ticks = 0;
+  Date.now = () => ticks; // each reminder sent costs one virtual millisecond
+  const orig = global.__notes.push.bind(global.__notes);
+  global.__notes.push = (...a) => { ticks++; return orig(...a); };
+  let r1;
+  try { r1 = await remind(db, { deadlineAt: 250 }); } finally { Date.now = realNow; global.__notes.push = orig; }
+  assert.ok(r1.timedOut && r1.sent > 0 && r1.sent < 600, `sent ${r1.sent}`);
+  const r2 = await remind(db, {});
+  assert.strictEqual(r1.sent + r2.sent, 600);
+  const keys = global.__notes.map((n) => n.dedupeKey);
+  assert.strictEqual(new Set(keys).size, keys.length, "no reminder was sent twice");
 });
 
 // ═══ The daily job at scale ═══

@@ -2,6 +2,8 @@ import { timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { runDueTemplates } from "@/lib/recurring-engine";
 import { pruneOldRows } from "@/lib/cron/maintenance";
+import { syncAllDocuments } from "@/lib/quickbooks/documents";
+import { runReminders } from "@/lib/reminders-engine";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -29,15 +31,14 @@ export async function GET(request: Request) {
   const admin = createAdminClient() as any;
   const started = Date.now();
   const today = new Date().toISOString().slice(0, 10);
-  // The platform allows this function 60 seconds. Stop starting new work after 40 and leave a margin; anything
-  // not reached stays due and is picked up first on the next run (oldest first), so nothing is lost.
-  const deadlineAt = started + 40_000;
+  // The platform allows this function 60 seconds. Each job gets a slice and stops starting new work at its deadline;
+  // anything not reached stays due and goes first on the next run, so nothing is lost.
   const summary: Record<string, unknown> = { today };
   let ok = true;
   const notes: string[] = [];
 
   try {
-    const recurring = await runDueTemplates(admin, { today, deadlineAt, concurrency: 8 });
+    const recurring = await runDueTemplates(admin, { today, deadlineAt: started + 22_000, concurrency: 8 });
     summary.recurring = { ...recurring, problems: recurring.problems.slice(0, 20) };
     notes.push(`Recurring: ${recurring.created} prepared, ${recurring.failed} failed${recurring.timedOut ? `, ${recurring.deferred} left for the next run` : ""}.`);
     if (recurring.failed > 0) ok = false;
@@ -47,7 +48,25 @@ export async function GET(request: Request) {
   }
 
   try {
-    const pruned = await pruneOldRows(admin, started + 50_000);
+    const docs = await syncAllDocuments(admin, { deadlineAt: started + 36_000, concurrency: 4 });
+    summary.documents = docs;
+    if (docs.companies > 0) notes.push(`QuickBooks: ${docs.companies} ${docs.companies === 1 ? "company" : "companies"} read${docs.failed ? `, ${docs.failed} couldn't be read` : ""}${docs.timedOut ? `, ${docs.deferred} left for the next run` : ""}.`);
+  } catch (err) {
+    notes.push(`QuickBooks read failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  try {
+    const reminders = await runReminders(admin, { today, deadlineAt: started + 48_000, concurrency: 5 });
+    summary.reminders = { ...reminders, problems: reminders.problems.slice(0, 20) };
+    notes.push(`Reminders: ${reminders.sent} sent${reminders.timedOut ? ", some left for the next run" : ""}.`);
+    if (reminders.problems.length > 0) ok = false;
+  } catch (err) {
+    ok = false;
+    notes.push(`Reminders failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  try {
+    const pruned = await pruneOldRows(admin, started + 54_000);
     summary.pruned = pruned;
     if (pruned.notifications + pruned.jobRuns > 0) notes.push(`Cleaned up ${pruned.notifications} old notifications.`);
   } catch (err) {

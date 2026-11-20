@@ -12,7 +12,7 @@ import { ExceptionActions } from "@/components/reconciliation/exception-actions"
 import { AssignDialog } from "@/components/collab/assign-dialog";
 import { CommentsButton } from "@/components/collab/comments-button";
 
-import { PageHero, HERO_BUTTON } from "@/components/layout/page-hero";
+import { PageHeader, PRIMARY_LINK } from "@/components/layout/page-header";
 const PAGE_SIZE = 50;
 
 const TYPE_LABEL: Record<string, string> = {
@@ -112,7 +112,7 @@ export default async function ExceptionsPage({ searchParams }: { searchParams: P
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <PageHero
+      <PageHeader
         back={{ href: "/reconciliation", label: "Reconciliation" }}
         title="Exceptions"
         description="Items that couldn't be matched. Resolve one when you understand it (it then stops counting toward the unexplained difference), or dismiss it when it isn't a real issue. Both need a reason, which is kept in the audit log."

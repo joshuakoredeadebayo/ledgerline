@@ -26,6 +26,11 @@ export interface NotifyInput {
   /** A path inside the app, such as /reconciliation/…; turned into a full link for emails. */
   linkPath: string;
   dedupeKey?: string;
+  /**
+   * How to find email addresses when there is no signed-in user (the daily job). The member directory only
+   * answers for a signed-in member, so the job passes `adminEmailResolver`.
+   */
+  resolveEmails?: (userIds: string[]) => Promise<Map<string, string>>;
 }
 
 /**
@@ -75,6 +80,11 @@ export async function notify(supabase: any, input: NotifyInput): Promise<void> {
 
     const { data: roster } = await supabase.rpc("list_org_members", { p_org: input.organizationId });
     const emailById = new Map<string, string>(((roster ?? []) as any[]).map((m) => [m.user_id, m.email]));
+    // No signed-in user (the daily job): look the addresses up another way.
+    const missing = [...newlyNotified].filter((id) => !emailById.has(id) && !optedOut.has(id));
+    if (missing.length > 0 && input.resolveEmails) {
+      for (const [id, email] of await input.resolveEmails(missing)) emailById.set(id, email);
+    }
 
     const link = `${await getSiteUrl()}${input.linkPath}`;
     const message = notificationEmail({ title: input.title, body: input.body, link, organizationName: input.organizationName });
@@ -86,4 +96,24 @@ export async function notify(supabase: any, input: NotifyInput): Promise<void> {
   } catch (err) {
     console.error("[notify] failed:", err);
   }
+}
+
+/** Looks up email addresses with the service client, a few at a time. Used only by the daily job. */
+export function adminEmailResolver(admin: any): (userIds: string[]) => Promise<Map<string, string>> {
+  return async (userIds) => {
+    const out = new Map<string, string>();
+    for (let i = 0; i < userIds.length; i += 5) {
+      await Promise.all(
+        userIds.slice(i, i + 5).map(async (id) => {
+          try {
+            const { data } = await admin.auth.admin.getUserById(id);
+            if (data?.user?.email) out.set(id, data.user.email);
+          } catch {
+            // no address for this person: they just get the in-app notification
+          }
+        })
+      );
+    }
+    return out;
+  };
 }

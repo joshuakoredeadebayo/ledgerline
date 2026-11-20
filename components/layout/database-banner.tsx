@@ -15,6 +15,7 @@ const FILE_NAMES: Record<string, string> = {
   "0018": "0018_fix_embed_ambiguity.sql",
   "0019": "0019_recurring_transactions.sql",
   "0020": "0020_search_indexes.sql",
+  "0021": "0021_reminders.sql",
 };
 
 export interface SchemaCheck {

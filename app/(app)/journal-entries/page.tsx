@@ -7,7 +7,7 @@ import { cn, formatCurrency } from "@/lib/utils";
 import { Badge, type BadgeStatus } from "@/components/ui/badge";
 import { EmptyState } from "@/components/shared/empty-state";
 
-import { PageHero, HERO_BUTTON } from "@/components/layout/page-hero";
+import { PageHeader, PRIMARY_LINK } from "@/components/layout/page-header";
 const PAGE_SIZE = 50;
 
 const STATUS_TABS = [
@@ -74,12 +74,12 @@ export default async function JournalEntriesPage({
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <PageHero
+      <PageHeader
         title="Journal entries"
         description="Adjusting entries for things like bank fees and corrections. Drafts can be edited; posted entries can only be reversed."
         actions={
           canDraft && entities.length > 0 ? (
-            <Link href="/journal-entries/new" className={HERO_BUTTON}>
+            <Link href="/journal-entries/new" className={PRIMARY_LINK}>
               <Plus className="h-4 w-4" />
               New journal entry
             </Link>
