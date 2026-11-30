@@ -24,6 +24,9 @@ export type Permission =
   | "close.manage_checklist"
   | "close.lock_period"
   | "reports.view"
+  | "payroll.view"
+  | "payroll.prepare"
+  | "payroll.approve"
   | "audit_log.view"
   | "audit_log.export";
 
@@ -42,6 +45,9 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "close.manage_checklist",
     "close.lock_period",
     "reports.view",
+    "payroll.view",
+    "payroll.prepare",
+    "payroll.approve",
     "audit_log.view",
     "audit_log.export",
   ],
@@ -62,6 +68,9 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "close.manage_checklist",
     "close.lock_period",
     "reports.view",
+    "payroll.view",
+    "payroll.prepare",
+    "payroll.approve",
     "audit_log.view",
   ],
   accountant: [
@@ -69,8 +78,10 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "reconciliation.match",
     "journal_entries.draft",
     "reports.view",
+    "payroll.view",
+    "payroll.prepare",
   ],
-  auditor: ["reconciliation.view", "reports.view", "audit_log.view", "audit_log.export"],
+  auditor: ["reconciliation.view", "reports.view", "payroll.view", "audit_log.view", "audit_log.export"],
 };
 
 export function can(role: Role, permission: Permission): boolean {

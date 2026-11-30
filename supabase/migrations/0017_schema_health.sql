@@ -38,7 +38,10 @@ as $$
         exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'transactions_description_trgm_idx')),
       ('0021', 'Reminders and budgets',
         exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'external_documents')
-        and exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'budgets'))
+        and exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'budgets')),
+      ('0022', 'Payroll',
+        exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'payroll_runs')
+        and exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'employees'))
   )
   select migration, description, applied from checks order by migration;
 $$;

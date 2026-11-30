@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, GitMerge, ClipboardCheck, BookText, Building2, BarChart3, Settings, ShieldCheck, Repeat, BellRing, LogOut } from "lucide-react";
+import { LayoutDashboard, GitMerge, ClipboardCheck, BookText, Building2, BarChart3, Settings, ShieldCheck, Repeat, BellRing, Banknote, LogOut } from "lucide-react";
 import { logout } from "@/lib/actions/auth";
 import { cn } from "@/lib/utils";
 import { can, type Role, type Permission } from "@/lib/permissions";
@@ -14,6 +14,7 @@ const NAV: { href: string; label: string; icon: typeof LayoutDashboard; permissi
   { href: "/close", label: "Close", icon: ClipboardCheck, permission: "close.manage_checklist" },
   { href: "/journal-entries", label: "Journal entries", icon: BookText, permission: "journal_entries.draft" },
   { href: "/recurring", label: "Recurring", icon: Repeat, permission: "journal_entries.draft" },
+  { href: "/payroll", label: "Payroll", icon: Banknote, permission: "payroll.view" },
   { href: "/reminders", label: "Reminders", icon: BellRing, permission: "reports.view" },
   { href: "/entities", label: "Entities", icon: Building2, permission: "entities.manage" },
   { href: "/reports", label: "Reports", icon: BarChart3, permission: "reports.view" },

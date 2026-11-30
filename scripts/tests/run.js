@@ -21,7 +21,7 @@ fs.mkdirSync(out, { recursive: true });
 // ── compile the pure TypeScript modules with the compiler that ships with the project ──
 const sucrase = require(path.join(root, "node_modules/sucrase"));
 const compiled = {};
-for (const f of ["recurring", "recurring-engine", "fetch-all", "vat", "journal-math", "balance-rec", "statement-import", "csv", "cron/maintenance", "search", "reminders", "reminders-engine", "quickbooks/documents"]) {
+for (const f of ["recurring", "recurring-engine", "fetch-all", "vat", "journal-math", "balance-rec", "statement-import", "csv", "cron/maintenance", "search", "reminders", "reminders-engine", "quickbooks/documents", "payroll", "payroll-defaults", "payroll-run"]) {
   const src = fs.readFileSync(path.join(root, "lib", `${f}.ts`), "utf8");
   const file = path.join(out, f.replace(/\//g, "__") + ".js");
   fs.writeFileSync(file, sucrase.transform(src, { transforms: ["typescript", "imports"] }).code);
@@ -45,7 +45,7 @@ fs.writeFileSync(stubQb, "module.exports={getValidAccessToken:async()=>'t',query
 global.__notes = notes;
 const original = Module._resolveFilename;
 Module._resolveFilename = function (request, ...rest) {
-  const map = { "@/lib/recurring": "recurring", "@/lib/fetch-all": "fetch-all", "@/lib/vat": "vat" };
+  const map = { "@/lib/recurring": "recurring", "@/lib/fetch-all": "fetch-all", "@/lib/vat": "vat", "@/lib/payroll": "payroll" };
   if (map[request]) return compiled[map[request]];
   if (request === "@/lib/notifications") return stubNotify;
   if (request === "@/lib/utils") return stubUtils;
@@ -347,6 +347,118 @@ test("reminders: a run cut off by its time budget is finished by the next run, w
   assert.strictEqual(new Set(keys).size, keys.length, "no reminder was sent twice");
 });
 
+
+// ═══ Payroll ═══
+const payrollRules = () => L("payroll-defaults").parseRules(L("payroll-defaults").NIGERIA_2026_RULES).rules;
+const N = (naira) => Math.round(naira * 100);
+const item = (o) => ({ id: "i" + Math.random(), name: "Basic salary", kind: "earning", amountCents: 0, taxable: true, pensionable: true, basic: true, ...o });
+
+test("payroll: income tax bands match the published Nigerian figures", () => {
+  const { bandsTax } = L("payroll");
+  const r = payrollRules();
+  assert.strictEqual(bandsTax(N(800000), r.bands), 0);
+  assert.strictEqual(bandsTax(N(3000000), r.bands), N(330000));
+  assert.strictEqual(bandsTax(N(13200000), r.bands), N(2202000));
+  assert.strictEqual(bandsTax(N(15000000), r.bands), N(2580000));
+  assert.strictEqual(bandsTax(N(60000000), r.bands), N(12930000)); // runs through every band, including the 25% above N50m
+  assert.strictEqual(bandsTax(0, r.bands), 0);
+});
+test("payroll: a published worked example (N3.6m a year, pension, housing fund and N600,000 rent) gives N348,360 a year", () => {
+  const { computePayroll } = L("payroll");
+  const rules = { ...payrollRules(), nhfBp: 250 };
+  const r = computePayroll({ items: [item({ amountCents: N(300000) })], annualRentCents: N(600000) }, rules);
+  assert.strictEqual(r.pensionEmployeeCents, N(24000));
+  assert.strictEqual(r.nhfCents, N(7500));
+  assert.strictEqual(r.rentReliefAnnualCents, N(120000)); // 20% of 600,000, under the 500,000 cap
+  assert.strictEqual(r.chargeableAnnualCents, N(3102000));
+  assert.strictEqual(r.payeCents * 12, N(348360));
+});
+test("payroll: rent relief is capped, and an employee on the minimum wage pays no income tax", () => {
+  const { computePayroll } = L("payroll");
+  const rules = payrollRules();
+  assert.strictEqual(computePayroll({ items: [item({ amountCents: N(900000), pensionable: false })], annualRentCents: N(9000000) }, rules).rentReliefAnnualCents, N(500000));
+  assert.strictEqual(computePayroll({ items: [item({ amountCents: N(70000), pensionable: false })] }, rules).payeCents, 0);
+  assert.ok(computePayroll({ items: [item({ amountCents: N(70001), pensionable: false })] }, rules).payeCents > 0);
+});
+test("payroll: employees who join or leave mid-month are paid for the days they worked, one-off items are not scaled", () => {
+  const { prorationFor, computePayroll } = L("payroll");
+  assert.deepStrictEqual(prorationFor("2020-01-01", null, "2026-11-01"), { num: 30, den: 30 });
+  assert.deepStrictEqual(prorationFor("2026-11-16", null, "2026-11-01"), { num: 15, den: 30 });
+  assert.deepStrictEqual(prorationFor("2020-01-01", "2026-11-10", "2026-11-01"), { num: 10, den: 30 });
+  assert.deepStrictEqual(prorationFor("2026-12-01", null, "2026-11-01"), { num: 0, den: 30 });
+  assert.deepStrictEqual(prorationFor("2020-01-01", "2026-10-31", "2026-11-01"), { num: 0, den: 30 });
+  assert.deepStrictEqual(prorationFor("2026-02-10", null, "2026-02-01"), { num: 19, den: 28 });
+  const r = computePayroll({ items: [item({ amountCents: N(300000) })], adjustments: [item({ name: "Bonus", amountCents: N(50000), basic: false, pensionable: false })], proration: { num: 15, den: 30 } }, payrollRules());
+  assert.strictEqual(r.grossCents, N(150000) + N(50000));
+});
+test("payroll: every payslip adds up to the kobo and the journal always balances (6,000 random employees)", () => {
+  const { computePayroll, sumResults, buildPayrollJournal, PAYROLL_ACCOUNT_ROLES } = L("payroll");
+  const rules = { ...payrollRules(), nhfBp: 250 };
+  const accounts = Object.fromEntries(PAYROLL_ACCOUNT_ROLES.map((r) => [r.role, "acc-" + r.role]));
+  let seed = 4242; const rnd = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
+  const results = [];
+  for (let i = 0; i < 6000; i++) {
+    const items = [item({ amountCents: Math.round(rnd() * 80000000) + 5000000 }), item({ name: "Housing", basic: false, amountCents: Math.round(rnd() * 20000000) }), item({ name: "Meal", basic: false, pensionable: false, taxable: rnd() < 0.5, amountCents: Math.round(rnd() * 3000000) })];
+    if (rnd() < 0.4) items.push(item({ name: "Loan", kind: "deduction", amountCents: Math.round(rnd() * 4000000), basic: false, pensionable: false }));
+    const r = computePayroll({ items, annualRentCents: rnd() < 0.5 ? Math.round(rnd() * 200000000) : 0, proration: rnd() < 0.2 ? { num: Math.floor(rnd() * 28) + 1, den: 30 } : undefined, adjustments: rnd() < 0.2 ? [item({ name: "Bonus", basic: false, amountCents: Math.round(rnd() * 5000000) })] : [] }, rules);
+    assert.strictEqual(r.netCents + r.payeCents + r.pensionEmployeeCents + r.nhfCents + r.otherDeductionsCents, r.grossCents);
+    assert.strictEqual(r.employerCostCents, r.grossCents + r.pensionEmployerCents + r.nsitfCents + r.itfCents);
+    results.push(r);
+  }
+  const totals = sumResults(results);
+  const j = buildPayrollJournal(totals, accounts);
+  assert.deepStrictEqual(j.problems, []);
+  assert.strictEqual(j.lines.reduce((n, l) => n + Math.round(l.debit * 100), 0), j.lines.reduce((n, l) => n + Math.round(l.credit * 100), 0));
+});
+test("payroll: a missing account or negative net pay is reported, never hidden", () => {
+  const { computePayroll, sumResults, buildPayrollJournal } = L("payroll");
+  const r = computePayroll({ items: [item({ amountCents: N(100000) }), item({ name: "Advance", kind: "deduction", amountCents: N(500000), basic: false, pensionable: false })] }, payrollRules());
+  assert.ok(r.netCents < 0 && r.warnings.some((w) => /negative/.test(w)));
+  const j = buildPayrollJournal(sumResults([r]), { salaries_expense: "a" });
+  assert.ok(j.problems.length > 0);
+});
+test("payroll: 20,000 employees are worked out in a fraction of a second", () => {
+  const { computePayroll } = L("payroll");
+  const rules = payrollRules();
+  const t0 = Date.now();
+  for (let i = 0; i < 20000; i++) computePayroll({ items: [item({ amountCents: 40000000 + i * 100 }), item({ name: "Transport", basic: false, amountCents: 3000000 })], annualRentCents: 90000000 }, rules);
+  assert.ok(Date.now() - t0 < 3000, "payroll arithmetic must stay fast for large employers");
+});
+test("payroll rules: the starting rules are valid; wrong bands or rates are rejected with a clear reason", () => {
+  const { parseRules, NIGERIA_2026_RULES } = L("payroll-defaults");
+  assert.deepStrictEqual(parseRules(NIGERIA_2026_RULES).problems, []);
+  assert.ok(parseRules({ ...NIGERIA_2026_RULES, bands: [{ upTo: 500000, ratePercent: 10 }, { upTo: 100000, ratePercent: 20 }, { upTo: null, ratePercent: 25 }] }).problems.length > 0);
+  assert.ok(parseRules({ ...NIGERIA_2026_RULES, bands: [{ upTo: 500000, ratePercent: 10 }] }).problems.some((p) => /last tax band/.test(p)));
+  assert.ok(parseRules({ ...NIGERIA_2026_RULES, pensionEmployeePercent: 180 }).problems.length > 0);
+  assert.ok(parseRules(null).problems.length > 0);
+});
+test("payroll run: 5,000 employees become lines whose sum equals the run totals; leavers and joiners are handled; adjustments are kept", () => {
+  const { buildRunLines, totalsFromLines } = L("payroll-run");
+  const rules = payrollRules();
+  const employees = [];
+  for (let i = 0; i < 5000; i++) {
+    employees.push({ id: "E" + i, full_name: "Employee " + i, employee_number: String(1000 + i), job_title: "Staff", hire_date: i % 50 === 0 ? "2026-11-16" : "2020-01-01", termination_date: i % 70 === 35 ? "2026-11-10" : null, annual_rent: i % 3 === 0 ? 600000 : 0,
+      pay_items: [{ id: "b", name: "Basic salary", kind: "earning", amount: 150000 + (i % 40) * 5000, taxable: true, pensionable: true, basic: true }, { id: "h", name: "Housing", kind: "earning", amount: 60000, taxable: true, pensionable: true }, { id: "t", name: "Transport", kind: "earning", amount: 30000, taxable: true, pensionable: true }] });
+  }
+  employees.push({ id: "NEW", full_name: "Starts next month", employee_number: "X", job_title: null, hire_date: "2026-12-01", termination_date: null, annual_rent: 0, pay_items: [{ id: "b", name: "Basic", kind: "earning", amount: 100000, basic: true, pensionable: true }] });
+  const t0 = Date.now();
+  const adj = new Map([["E10", [{ id: "a1", name: "Bonus", kind: "earning", amount: 25000, taxable: true, pensionable: false }]]]);
+  const { lines, skipped } = buildRunLines(employees, rules, "2026-11-01", adj);
+  assert.ok(Date.now() - t0 < 3000);
+  assert.strictEqual(skipped, 1);
+  assert.strictEqual(lines.length, 5000);
+  const totals = totalsFromLines(lines);
+  const sum = (k) => Math.round(lines.reduce((n, l) => n + Math.round(l[k] * 100), 0));
+  assert.strictEqual(totals.netCents, sum("net"));
+  assert.strictEqual(totals.grossCents, totals.payeCents + totals.pensionEmployeeCents + totals.nhfCents + totals.otherDeductionsCents + totals.netCents);
+  const e10 = lines.find((l) => l.employee_id === "E10");
+  assert.ok(e10.breakdown.earnings.some((x) => x.name === "Bonus" && x.amount === 25000));
+  const joiner = lines.find((l) => l.employee_id === "E50"); // joined 16 Nov: 15 of 30 days
+  assert.deepStrictEqual([joiner.proration_num, joiner.proration_den], [15, 30]);
+  const leaver = lines.find((l) => l.employee_id === "E35"); // left 10 Nov: 10 of 30 days
+  assert.deepStrictEqual([leaver.proration_num, leaver.proration_den], [10, 30]);
+});
+
 // ═══ The daily job at scale ═══
 function makeDb(seed) {
   const t = { recurring_templates: [], recurring_runs: [], journal_entries: [], journal_entry_lines: [], accounts: [], organizations: [], organization_members: [], ...seed };
@@ -483,7 +595,7 @@ test("housekeeping: old read notifications and old job-log rows are removed in b
   for (const [name, fn] of tests) {
     const t0 = Date.now();
     try { await fn(); console.log(`  PASS  ${name} (${Date.now() - t0} ms)`); }
-    catch (e) { failed++; console.log(`  FAIL  ${name}\n        ${String(e.message).split("\n")[0].slice(0, 300)}`); }
+    catch (e) { failed++; console.log(`  FAIL  ${name}\n        ${String(e.message).replace(/\n+/g, " | ").slice(0, 500)}`); }
   }
   console.log(`\n${tests.length - failed} of ${tests.length} passed${failed ? `, ${failed} FAILED` : ""}.`);
   process.exit(failed ? 1 : 0);
