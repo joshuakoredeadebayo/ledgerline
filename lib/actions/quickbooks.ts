@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getQuickBooksTokens } from "@/lib/supabase/secrets";
 import { getCurrentMembership } from "@/lib/actions/membership";
 import { assertPermission } from "@/lib/permissions";
 import {
@@ -63,14 +65,21 @@ async function getConnectionForEntity(organizationId: string, entityId: string):
   const supabase = (await createClient()) as any;
   const { data } = await supabase
     .from("quickbooks_items")
-    .select("id, realm_id, access_token, refresh_token, access_token_expires_at, entity_id")
+    .select("id, realm_id, entity_id")
     .eq("organization_id", organizationId)
     .order("created_at", { ascending: true });
-  const items = (data ?? []) as (QuickBooksItemRow & { entity_id: string | null })[];
+  const items = (data ?? []) as { id: string; realm_id: string; entity_id: string | null }[];
   if (items.length === 0) return null;
 
+  // The tokens are added on the server only, once the connection to use has been chosen.
+  const withTokens = async (chosen: { id: string; realm_id: string } | undefined | null): Promise<QuickBooksItemRow | null> => {
+    if (!chosen) return null;
+    const tokens = await getQuickBooksTokens(chosen.id, organizationId);
+    return tokens ? { id: chosen.id, realm_id: chosen.realm_id, ...tokens } : null;
+  };
+
   const own = items.find((i) => i.entity_id === entityId);
-  if (own) return own;
+  if (own) return withTokens(own);
 
   const { data: bound } = await supabase
     .from("accounts")
@@ -81,10 +90,10 @@ async function getConnectionForEntity(organizationId: string, entityId: string):
   const boundId = bound?.[0]?.quickbooks_item_id as string | undefined;
   if (boundId) {
     const viaAccounts = items.find((i) => i.id === boundId);
-    if (viaAccounts) return viaAccounts;
+    if (viaAccounts) return withTokens(viaAccounts);
   }
 
-  return items.find((i) => i.entity_id === null) ?? null;
+  return withTokens(items.find((i) => i.entity_id === null));
 }
 
 // Duplicated from lib/actions/entities.ts (and lib/actions/plaid.ts,
@@ -155,7 +164,7 @@ export async function importQuickBooksAccounts(entityId: string): Promise<{ erro
   let accessToken: string;
   let qbAccounts: any[];
   try {
-    accessToken = await getValidAccessToken(item, supabase);
+    accessToken = await getValidAccessToken(item, createAdminClient() as any);
     // MAXRESULTS 1000 covers virtually every mid-market chart of
     // accounts; a company with more than that would need pagination
     // here, which isn't built yet.
@@ -311,7 +320,7 @@ export async function syncQuickBooksTransactions(
 
   let accessToken: string;
   try {
-    accessToken = await getValidAccessToken(item, supabase);
+    accessToken = await getValidAccessToken(item, createAdminClient() as any);
   } catch (err: any) {
     return { error: err?.message ?? "Could not reach QuickBooks." };
   }
@@ -483,7 +492,7 @@ export async function disconnectQuickBooks(connectionId: string): Promise<{ erro
   const supabase = (await createClient()) as any;
   const { data: item } = await supabase
     .from("quickbooks_items")
-    .select("id, access_token, company_name, entity_id")
+    .select("id, company_name, entity_id")
     .eq("id", connectionId)
     .eq("organization_id", membership.organizationId)
     .maybeSingle();
@@ -495,7 +504,8 @@ export async function disconnectQuickBooks(connectionId: string): Promise<{ erro
   // fails, we still remove our own record — a stale, unusable token
   // sitting in Intuit's system causes no harm, but leaving our row
   // behind claiming an active connection would be misleading.
-  await revokeQuickBooksToken(item.access_token).catch(() => {});
+  const tokens = await getQuickBooksTokens(item.id, membership.organizationId);
+  if (tokens) await revokeQuickBooksToken(tokens.access_token).catch(() => {});
 
   const { error } = await supabase.from("quickbooks_items").delete().eq("id", item.id);
   if (error) return { error: error.message };
@@ -585,7 +595,7 @@ export async function pushJournalEntryToQuickBooks(
 
   let accessToken: string;
   try {
-    accessToken = await getValidAccessToken(item, supabase);
+    accessToken = await getValidAccessToken(item, createAdminClient() as any);
   } catch (err: any) {
     return { error: err?.message ?? "Could not reach QuickBooks." };
   }

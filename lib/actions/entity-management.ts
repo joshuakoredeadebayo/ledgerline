@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { plaidClient } from "@/lib/plaid/client";
 import { createClient } from "@/lib/supabase/server";
+import { getPlaidAccessToken } from "@/lib/supabase/secrets";
 import { getCurrentMembership } from "@/lib/actions/membership";
 import { assertPermission } from "@/lib/permissions";
 import { recomputeReconciliationStatus } from "@/lib/reconciliation-status";
@@ -404,14 +405,16 @@ export async function disconnectBank(plaidItemId: string): Promise<{ error?: str
   const supabase = (await createClient()) as any;
   const { data: item } = await supabase
     .from("plaid_items")
-    .select("id, organization_id, access_token, institution_name, disconnected_at")
+    .select("id, organization_id, institution_name, disconnected_at")
     .eq("id", plaidItemId)
     .maybeSingle();
   if (!item || item.organization_id !== membership.organizationId) return { error: "Bank connection not found." };
   if (item.disconnected_at) return {};
 
+  const bankToken = await getPlaidAccessToken(plaidItemId, membership.organizationId);
+  if (!bankToken) return { error: "Bank connection not found." };
   try {
-    await plaidClient.itemRemove({ access_token: item.access_token });
+    await plaidClient.itemRemove({ access_token: bankToken });
   } catch (err: any) {
     // If Plaid already considers the item gone, carry on and mark it disconnected here too.
     const code = err?.response?.data?.error_code;

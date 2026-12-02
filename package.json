@@ -9,7 +9,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "db:types": "supabase gen types typescript --linked > types/database.ts",
-    "test": "node scripts/tests/run.js"
+    "test": "node scripts/tests/run.js && node scripts/tests/security.js",
+    "test:security": "node scripts/tests/security.js"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",

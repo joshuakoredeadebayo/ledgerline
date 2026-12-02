@@ -33,6 +33,12 @@ export default function LoginPage() {
           required
         />
 
+        <div className="-mt-2 text-right">
+          <Link href="/forgot-password" className="text-xs font-medium text-accent-600 hover:text-accent-700">
+            Forgot your password?
+          </Link>
+        </div>
+
         {state?.error && (
           <p role="alert" className="text-sm text-status-exception">
             {state.error}

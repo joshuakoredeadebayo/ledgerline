@@ -17,6 +17,7 @@ const FILE_NAMES: Record<string, string> = {
   "0020": "0020_search_indexes.sql",
   "0021": "0021_reminders.sql",
   "0022": "0022_payroll.sql",
+  "0023": "0023_security_hardening.sql",
 };
 
 export interface SchemaCheck {

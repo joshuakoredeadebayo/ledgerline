@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { CountryCode, Products } from "plaid";
 import { plaidClient } from "@/lib/plaid/client";
 import { createClient } from "@/lib/supabase/server";
+import { getPlaidAccessToken } from "@/lib/supabase/secrets";
 import { getCurrentMembership } from "@/lib/actions/membership";
 import { assertPermission } from "@/lib/permissions";
 
@@ -274,7 +275,10 @@ export async function assignPlaidAccountsToEntities(
   // is_reconcilable needs. Re-fetching from Plaid directly, rather
   // than trusting anything the client sent, keeps this consistent
   // with the single-entity path above.
-  const { data: item } = await supabase.from("plaid_items").select("access_token").eq("id", plaidItemId).single();
+  // The access token is read on the server only (never through the signed-in user's own session).
+  const { data: itemRow } = await supabase.from("plaid_items").select("id, organization_id").eq("id", plaidItemId).maybeSingle();
+  const itemToken = itemRow && (itemRow as any).organization_id === membership.organizationId ? await getPlaidAccessToken(plaidItemId, membership.organizationId) : null;
+  const item = itemToken ? { access_token: itemToken } : null;
   const reconcilableByPlaidAccountId = new Map<string, boolean>();
   if (item) {
     try {
@@ -334,7 +338,7 @@ export async function syncPlaidItem(plaidItemId: string): Promise<{ error?: stri
 
   const { data: item, error: itemFetchError } = await supabase
     .from("plaid_items")
-    .select("id, organization_id, access_token, cursor, disconnected_at")
+    .select("id, organization_id, cursor, disconnected_at")
     .eq("id", plaidItemId)
     .single();
 
@@ -381,11 +385,14 @@ export async function syncPlaidItem(plaidItemId: string): Promise<{ error?: stri
   let fetchedFromPlaid = 0;
   const unmatchedAccountIds = new Set<string>();
 
+  const syncAccessToken = await getPlaidAccessToken(plaidItemId, membership.organizationId);
+  if (!syncAccessToken) return { error: "Bank connection not found." };
+
   try {
     let hasMore = true;
     while (hasMore) {
       const response = await plaidClient.transactionsSync({
-        access_token: item.access_token,
+        access_token: syncAccessToken,
         cursor,
       });
       const { added, modified, removed, next_cursor, has_more } = response.data;
@@ -483,6 +490,7 @@ export async function syncPlaidItem(plaidItemId: string): Promise<{ error?: stri
 export async function syncEntityPlaidItems(entityId: string): Promise<{ error?: string; syncedCount?: number; fetchedFromPlaid?: number; unmatchedAccountIds?: string[] }> {
   const membership = await getCurrentMembership();
   if (!membership) return { error: "Not signed in." };
+  assertPermission(membership.role, "entities.manage");
 
   const supabase = await createClient();
 

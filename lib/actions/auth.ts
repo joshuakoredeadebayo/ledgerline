@@ -1,24 +1,43 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { checkPassword } from "@/lib/security/password";
+import { clientIp, rateLimit } from "@/lib/security/rate-limit";
+import { tooManyMessage } from "@/lib/security/rate-limit-core";
+
+const emailField = z.string().trim().max(254, "That email address is too long.").email("Enter a valid email address.");
 
 const loginSchema = z.object({
-  email: z.string().email("Enter a valid email address."),
-  password: z.string().min(1, "Enter your password."),
+  email: emailField,
+  password: z.string().min(1, "Enter your password.").max(200),
 });
 
 const signupSchema = z.object({
-  email: z.string().email("Enter a valid email address."),
-  password: z.string().min(8, "Use at least 8 characters."),
+  email: emailField,
+  password: z.string().max(200),
   // Required for a normal signup; ignored when joining through an invitation.
-  orgName: z.string().optional(),
-  inviteToken: z.string().optional(),
+  orgName: z.string().trim().max(120, "Use 120 characters or fewer.").optional(),
+  inviteToken: z.string().trim().max(200).optional(),
 });
 
-export type ActionState = { error?: string; fieldErrors?: Record<string, string> } | null;
+export type ActionState = { error?: string; success?: string; fieldErrors?: Record<string, string> } | null;
+
+const GENERIC_FAILURE = "We couldn't complete that. Please try again in a moment.";
+
+/** Turns a sign-up error from the auth service into a message that helps the person without revealing internals. */
+function friendlyAuthError(error: { code?: string; message?: string; status?: number }): string {
+  const code = error.code ?? "";
+  if (code === "weak_password") return "That password is too easy to guess. Use a longer, less predictable one.";
+  if (code === "user_already_exists" || error.message === "User already registered") return "An account with that email already exists.";
+  if (code === "over_request_rate_limit" || code === "over_email_send_rate_limit") return "Too many attempts. Please wait a few minutes and try again.";
+  if (code === "signup_disabled") return "New sign-ups are closed right now.";
+  if (code === "email_address_invalid") return "That email address can't be used.";
+  return GENERIC_FAILURE;
+}
 
 export async function login(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const parsed = loginSchema.safeParse(Object.fromEntries(formData));
@@ -26,10 +45,18 @@ export async function login(_prev: ActionState, formData: FormData): Promise<Act
     return { fieldErrors: flatten(parsed.error) };
   }
 
+  // Slow down guessing: per address and per person (an email), both within a 15 minute window.
+  const ip = await clientIp();
+  const byIp = await rateLimit("login-ip", ip, 40, 900);
+  if (!byIp.ok) return { error: tooManyMessage(byIp.retryAfter) };
+  const byEmail = await rateLimit("login-email", parsed.data.email, 8, 900);
+  if (!byEmail.ok) return { error: tooManyMessage(byEmail.retryAfter) };
+
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
 
   if (error) {
+    // The same message whether the email exists or not, so the form can't be used to discover who has an account.
     return { error: "Incorrect email or password." };
   }
 
@@ -42,6 +69,12 @@ export async function signup(_prev: ActionState, formData: FormData): Promise<Ac
   if (!parsed.success) {
     return { fieldErrors: flatten(parsed.error) };
   }
+
+  const problem = checkPassword(parsed.data.password, { email: parsed.data.email });
+  if (problem) return { fieldErrors: { password: problem } };
+
+  const limited = await rateLimit("signup-ip", await clientIp(), 10, 3600);
+  if (!limited.ok) return { error: tooManyMessage(limited.retryAfter) };
 
   const supabase = await createClient();
   const inviteToken = parsed.data.inviteToken?.trim() || undefined;
@@ -65,12 +98,12 @@ export async function signup(_prev: ActionState, formData: FormData): Promise<Ac
       options: { data: { invite_token: inviteToken } },
     });
     if (error) {
-      console.error("[signup:invite] Supabase error:", error.status, error.message);
+      console.error("[signup:invite] auth error:", error.status, error.code);
       return {
         error:
-          error.message === "User already registered"
+          error.code === "user_already_exists" || error.message === "User already registered"
             ? "An account with that email already exists. Ledgerline doesn't support one account in two organizations yet."
-            : error.message,
+            : friendlyAuthError(error),
       };
     }
     redirect("/dashboard");
@@ -87,13 +120,9 @@ export async function signup(_prev: ActionState, formData: FormData): Promise<Ac
   });
 
   if (error) {
-    console.error("[signup] Supabase error:", error.status, error.message);
-    return {
-      error:
-        error.message === "User already registered"
-          ? "An account with that email already exists."
-          : error.message, // TEMP: showing raw message while we debug — will tidy up after
-    };
+    // The detail goes to the server log only (a code, never the password or email); the person sees a safe message.
+    console.error("[signup] auth error:", error.status, error.code);
+    return { error: friendlyAuthError(error) };
   }
 
   redirect("/onboarding");
@@ -104,6 +133,70 @@ export async function logout() {
   await supabase.auth.signOut();
   revalidatePath("/", "layout");
   redirect("/login");
+}
+
+/** Where the emailed reset link should bring the person back to: this app, never a host chosen by the request. */
+async function appOrigin(): Promise<string> {
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, "");
+  if (configured && /^https?:\/\//.test(configured)) return configured;
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
+}
+
+/**
+ * Sends a password reset email. The answer is always the same, whether or not the address has an account, so the form
+ * can't be used to find out who is registered. The link in the email expires (the lifetime is set in the Supabase
+ * dashboard under Authentication, Email, "Email OTP expiration"; see docs/SECURITY-REPORT.md) and can be used once.
+ */
+export async function requestPasswordReset(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = z.object({ email: emailField }).safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { fieldErrors: flatten(parsed.error) };
+
+  const byIp = await rateLimit("reset-ip", await clientIp(), 8, 3600);
+  if (!byIp.ok) return { error: tooManyMessage(byIp.retryAfter) };
+  const byEmail = await rateLimit("reset-email", parsed.data.email, 3, 3600);
+  if (!byEmail.ok) return { error: tooManyMessage(byEmail.retryAfter) };
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
+    redirectTo: `${await appOrigin()}/auth/callback?next=/reset-password`,
+  });
+  if (error) console.error("[reset] auth error:", error.status, error.code);
+
+  return { success: "If there's an account for that email, a reset link is on its way. It expires soon and works once." };
+}
+
+/** Sets a new password for the person who just followed a reset link (or who is signed in), then ends their other sessions. */
+export async function updatePassword(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = z
+    .object({ password: z.string().max(200), confirm: z.string().max(200) })
+    .safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: GENERIC_FAILURE };
+  if (parsed.data.password !== parsed.data.confirm) return { fieldErrors: { confirm: "The two passwords don't match." } };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "This reset link has expired or was already used. Request a new one." };
+
+  const problem = checkPassword(parsed.data.password, { email: user.email ?? undefined });
+  if (problem) return { fieldErrors: { password: problem } };
+
+  const limited = await rateLimit("password-update", user.id, 10, 3600);
+  if (!limited.ok) return { error: tooManyMessage(limited.retryAfter) };
+
+  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
+  if (error) {
+    console.error("[password-update] auth error:", error.status, error.code);
+    return { error: friendlyAuthError(error) };
+  }
+  // Anyone else who was signed in with the old password (or who triggered the reset) is signed out.
+  await supabase.auth.signOut({ scope: "others" });
+  revalidatePath("/", "layout");
+  redirect("/dashboard");
 }
 
 function flatten(error: z.ZodError): Record<string, string> {

@@ -21,7 +21,7 @@ fs.mkdirSync(out, { recursive: true });
 // ── compile the pure TypeScript modules with the compiler that ships with the project ──
 const sucrase = require(path.join(root, "node_modules/sucrase"));
 const compiled = {};
-for (const f of ["recurring", "recurring-engine", "fetch-all", "vat", "journal-math", "balance-rec", "statement-import", "csv", "cron/maintenance", "search", "reminders", "reminders-engine", "quickbooks/documents", "payroll", "payroll-defaults", "payroll-run"]) {
+for (const f of ["recurring", "recurring-engine", "fetch-all", "vat", "journal-math", "balance-rec", "statement-import", "csv", "cron/maintenance", "search", "reminders", "reminders-engine", "quickbooks/documents", "payroll", "payroll-defaults", "payroll-run", "security/password", "security/redirect", "security/cookies", "security/rate-limit-core"]) {
   const src = fs.readFileSync(path.join(root, "lib", `${f}.ts`), "utf8");
   const file = path.join(out, f.replace(/\//g, "__") + ".js");
   fs.writeFileSync(file, sucrase.transform(src, { transforms: ["typescript", "imports"] }).code);
@@ -457,6 +457,48 @@ test("payroll run: 5,000 employees become lines whose sum equals the run totals;
   assert.deepStrictEqual([joiner.proration_num, joiner.proration_den], [15, 30]);
   const leaver = lines.find((l) => l.employee_id === "E35"); // left 10 Nov: 10 of 30 days
   assert.deepStrictEqual([leaver.proration_num, leaver.proration_den], [10, 30]);
+});
+
+
+// ═══ Security building blocks ═══
+test("security: the password rules reject weak passwords and accept strong ones", () => {
+  const { checkPassword } = L("security/password");
+  assert.ok(checkPassword("short1"), "too short");
+  assert.ok(checkPassword("123456789"), "9 characters is below the minimum");
+  assert.ok(checkPassword("1234567890"), "only numbers");
+  assert.ok(checkPassword("aaaaaaaaaaaa"), "one repeated character");
+  for (const weak of ["password", "Password123!", "qwerty123456", "Letmein2024", "ledgerline1", "Welcome123!!", "iloveyou99"]) assert.ok(checkPassword(weak + "xx".slice(0, Math.max(0, 10 - weak.length))), `${weak} is too common`);
+  assert.ok(checkPassword("adebayo-ledger-2026", { email: "adebayo@sysfinance.com" }), "contains the email name");
+  assert.ok(checkPassword("x".repeat(129)), "far too long");
+  assert.strictEqual(checkPassword("correct-horse-battery-staple"), null);
+  assert.strictEqual(checkPassword("Tr0ub4dor&3xK"), null);
+});
+test("security: only in-app paths are accepted as a place to go next (no open redirect)", () => {
+  const { safeNextPath } = L("security/redirect");
+  for (const ok of ["/dashboard", "/payroll/runs/abc?x=1", "/reset-password", "/journal-entries?status=draft#top"]) assert.strictEqual(safeNextPath(ok), ok);
+  for (const bad of ["//evil.com", "https://evil.com", "http://evil.com/x", "/\\evil.com", "javascript:alert(1)", "/javascript:alert(1)", "evil.com", "", "/a\nb", "/ok\\evil", null, undefined, "/" + "a".repeat(600)]) assert.strictEqual(safeNextPath(bad), "/dashboard", `should reject ${JSON.stringify(bad)}`);
+  assert.strictEqual(safeNextPath("//evil.com", "/login"), "/login");
+});
+test("security: session cookies are httpOnly, SameSite and (in production) Secure, and keep their lifetime", () => {
+  const { hardenCookieOptions } = L("security/cookies");
+  const prod = hardenCookieOptions({ maxAge: 3600, httpOnly: false, sameSite: "none", secure: false }, true);
+  assert.deepStrictEqual([prod.httpOnly, prod.secure, prod.sameSite, prod.path, prod.maxAge], [true, true, "lax", "/", 3600]);
+  assert.strictEqual(hardenCookieOptions(undefined, false).secure, false);
+  assert.strictEqual(hardenCookieOptions({}, true).httpOnly, true);
+});
+test("security: the rate limiter never stores a raw email or IP, treats case alike, and fails open only when the database can't answer", () => {
+  const { limiterKey, interpretRate, tooManyMessage } = L("security/rate-limit-core");
+  const k = limiterKey("login-email", "Person@Example.com");
+  assert.ok(!/person|example/i.test(k));
+  assert.strictEqual(k, limiterKey("login-email", " person@example.com "));
+  assert.notStrictEqual(k, limiterKey("reset-email", "person@example.com"));
+  assert.notStrictEqual(k, limiterKey("login-email", "other@example.com"));
+  assert.deepStrictEqual(interpretRate({ allowed: false, retry_after: 125 }), { ok: false, retryAfter: 125 });
+  assert.deepStrictEqual(interpretRate({ allowed: true, retry_after: 0 }), { ok: true, retryAfter: 0 });
+  assert.deepStrictEqual(interpretRate(null), { ok: true, retryAfter: 0 });
+  assert.deepStrictEqual(interpretRate({}), { ok: true, retryAfter: 0 });
+  assert.match(tooManyMessage(61), /2 minutes/);
+  assert.match(tooManyMessage(5), /1 minute\b/);
 });
 
 // ═══ The daily job at scale ═══

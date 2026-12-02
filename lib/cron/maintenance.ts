@@ -26,6 +26,8 @@ async function deleteInBatches(admin: any, table: string, buildSelect: () => any
 }
 
 export async function pruneOldRows(admin: any, deadlineAt: number): Promise<{ notifications: number; jobRuns: number }> {
+  // Login and reset counters only matter for a window of minutes to an hour; keep a day, then drop them.
+  await admin.from("rate_limits").delete().lt("window_start", daysAgo(1)).then(() => undefined, () => undefined);
   const notifications = await deleteInBatches(
     admin,
     "notifications",

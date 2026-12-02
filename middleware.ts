@@ -1,7 +1,8 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { hardenCookieOptions } from "@/lib/security/cookies";
 
-const PUBLIC_PATHS = ["/", "/pricing", "/login", "/signup", "/verify"];
+const PUBLIC_PATHS = ["/", "/pricing", "/login", "/signup", "/verify", "/forgot-password", "/auth/callback"];
 
 export async function middleware(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
@@ -50,18 +51,18 @@ export async function middleware(request: NextRequest) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("redirect", path);
     const redirectResponse = NextResponse.redirect(loginUrl);
-    cookiesToApply.forEach(({ name, value, options }) => redirectResponse.cookies.set(name, value, options));
+    cookiesToApply.forEach(({ name, value, options }) => redirectResponse.cookies.set(name, value, hardenCookieOptions(options)));
     return redirectResponse;
   }
 
   if (user && (path === "/login" || path === "/signup")) {
     const redirectResponse = NextResponse.redirect(new URL("/dashboard", request.url));
-    cookiesToApply.forEach(({ name, value, options }) => redirectResponse.cookies.set(name, value, options));
+    cookiesToApply.forEach(({ name, value, options }) => redirectResponse.cookies.set(name, value, hardenCookieOptions(options)));
     return redirectResponse;
   }
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
-  cookiesToApply.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+  cookiesToApply.forEach(({ name, value, options }) => response.cookies.set(name, value, hardenCookieOptions(options)));
   return response;
 }
 

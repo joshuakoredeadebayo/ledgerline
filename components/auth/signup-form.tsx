@@ -59,7 +59,7 @@ export function SignupForm({ invitation }: { invitation: InvitationInfo | null }
           name="password"
           type="password"
           label="Password"
-          hint="At least 8 characters."
+          hint="At least 10 characters. Avoid common passwords."
           error={state?.fieldErrors?.password}
           autoComplete="new-password"
           required

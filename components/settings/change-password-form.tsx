@@ -20,7 +20,7 @@ export function ChangePasswordForm() {
         name="newPassword"
         type="password"
         label="New password"
-        hint="At least 8 characters."
+        hint="At least 10 characters. Avoid common passwords."
         autoComplete="new-password"
         required
       />

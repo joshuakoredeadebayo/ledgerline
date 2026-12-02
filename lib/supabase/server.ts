@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { hardenCookieOptions } from "@/lib/security/cookies";
 import type { Database } from "@/types/database";
 
 /**
@@ -22,7 +23,7 @@ export async function createClient() {
         setAll(cookiesToSet: { name: string; value: string; options: CookieOptions }[]) {
           try {
             cookiesToSet.forEach(({ name, value, options }) =>
-              cookieStore.set(name, value, options)
+              cookieStore.set(name, value, hardenCookieOptions(options))
             );
           } catch {
             // Called from a Server Component — safe to ignore since
