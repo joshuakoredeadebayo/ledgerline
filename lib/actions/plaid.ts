@@ -6,6 +6,7 @@ import { CountryCode, Products } from "plaid";
 import { plaidClient } from "@/lib/plaid/client";
 import { createClient } from "@/lib/supabase/server";
 import { getPlaidAccessToken } from "@/lib/supabase/secrets";
+import { describePlaidError } from "@/lib/plaid-errors";
 import { getCurrentMembership } from "@/lib/actions/membership";
 import { assertPermission } from "@/lib/permissions";
 
@@ -84,7 +85,7 @@ export async function createLinkToken(): Promise<{ linkToken?: string; error?: s
     });
     return { linkToken: response.data.link_token };
   } catch (err: any) {
-    return { error: err?.message ?? "Could not start the bank connection." };
+    return { error: describePlaidError(err, "Could not start the bank connection.") };
   }
 }
 
@@ -123,7 +124,7 @@ export async function exchangePublicToken(publicToken: string, presetEntityId?: 
       institutionName = instResponse.data.institution.name;
     }
   } catch (err: any) {
-    return { error: err?.message ?? "Could not connect to your bank." };
+    return { error: describePlaidError(err, "Could not connect to your bank.") };
   }
 
   const { data: plaidItem, error: itemError } = await supabase
@@ -147,7 +148,7 @@ export async function exchangePublicToken(publicToken: string, presetEntityId?: 
     const accountsResponse = await plaidClient.accountsGet({ access_token: accessToken });
     plaidAccounts = accountsResponse.data.accounts;
   } catch (err: any) {
-    return { error: err?.message ?? "Connected, but couldn't retrieve accounts. Try refreshing." };
+    return { error: describePlaidError(err, "Connected, but couldn't retrieve accounts. Try refreshing.") };
   }
 
   const pendingAccounts: PendingAccount[] = plaidAccounts.map((a) => ({
@@ -470,7 +471,7 @@ export async function syncPlaidItem(plaidItemId: string): Promise<{ error?: stri
     revalidatePath("/dashboard");
     return { syncedCount, fetchedFromPlaid, unmatchedAccountIds: [...unmatchedAccountIds] };
   } catch (err: any) {
-    const message = err?.message ?? "Sync failed unexpectedly.";
+    const message = describePlaidError(err, "Sync failed unexpectedly.");
     if (jobRow) {
       await supabase
         .from("sync_jobs")

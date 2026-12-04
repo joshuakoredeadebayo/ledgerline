@@ -21,7 +21,7 @@ fs.mkdirSync(out, { recursive: true });
 // ── compile the pure TypeScript modules with the compiler that ships with the project ──
 const sucrase = require(path.join(root, "node_modules/sucrase"));
 const compiled = {};
-for (const f of ["recurring", "recurring-engine", "fetch-all", "vat", "journal-math", "balance-rec", "statement-import", "csv", "cron/maintenance", "search", "reminders", "reminders-engine", "quickbooks/documents", "payroll", "payroll-defaults", "payroll-run", "security/password", "security/redirect", "security/cookies", "security/rate-limit-core"]) {
+for (const f of ["recurring", "recurring-engine", "fetch-all", "vat", "journal-math", "balance-rec", "statement-import", "csv", "cron/maintenance", "search", "reminders", "reminders-engine", "quickbooks/documents", "payroll", "payroll-defaults", "payroll-run", "security/password", "security/redirect", "security/cookies", "security/rate-limit-core", "quickbooks/choose-connection", "quickbooks/errors", "plaid-errors"]) {
   const src = fs.readFileSync(path.join(root, "lib", `${f}.ts`), "utf8");
   const file = path.join(out, f.replace(/\//g, "__") + ".js");
   fs.writeFileSync(file, sucrase.transform(src, { transforms: ["typescript", "imports"] }).code);
@@ -499,6 +499,47 @@ test("security: the rate limiter never stores a raw email or IP, treats case ali
   assert.deepStrictEqual(interpretRate({}), { ok: true, retryAfter: 0 });
   assert.match(tooManyMessage(61), /2 minutes/);
   assert.match(tooManyMessage(5), /1 minute\b/);
+});
+
+
+// ═══ Connections and their error messages ═══
+test("quickbooks connection: a dead or replaced connection is never chosen, so one entity can't be stuck on a stale one", () => {
+  const { chooseConnection } = L("quickbooks/choose-connection");
+  const items = [
+    { id: "OLD", realm_id: "R", entity_id: null, status: "active", created_at: "2026-08-01" },
+    { id: "STALE", realm_id: "R", entity_id: null, status: "revoked", created_at: "2026-09-01" },
+    { id: "NEW", realm_id: "R", entity_id: null, status: "active", created_at: "2026-10-01" },
+    { id: "FORE", realm_id: "R2", entity_id: "E1", status: "active", created_at: "2026-07-01" },
+  ];
+  assert.strictEqual(chooseConnection(items, "E9", "STALE").id, "NEW", "the entity's old connection is dead, so use the live shared one");
+  assert.strictEqual(chooseConnection(items, "E9", null).id, "NEW", "newest live shared connection wins");
+  assert.strictEqual(chooseConnection(items, "E1", "OLD").id, "FORE", "a live connection made for this entity comes first");
+  assert.strictEqual(chooseConnection(items, "E9", "OLD").id, "OLD", "a live connection its accounts came from is kept");
+  assert.strictEqual(chooseConnection([{ id: "X", realm_id: "R", entity_id: null, status: "revoked" }], "E1", null), null);
+  assert.strictEqual(chooseConnection([{ id: "Y", realm_id: "R", entity_id: null }], "E1", null).id, "Y", "a missing status counts as live");
+});
+test("quickbooks errors: the 3100 reply becomes a sentence with the next step, and raw JSON is never shown", () => {
+  const { describeQuickBooksError } = L("quickbooks/errors");
+  const raw = 'QuickBooks query failed: 403 {"warnings":null,"intuitObject":null,"fault":{"error":[{"message":"message=ApplicationAuthorizationFailed; errorCode=003100; statusCode=403","detail":"","code":"3100","element":null}],"type":"SERVICE"},"report":null,"requestId":null}';
+  const msg = describeQuickBooksError(raw);
+  assert.match(msg, /reconnect it/i);
+  assert.match(msg, /code 003100/);
+  assert.ok(!msg.includes("{") && !msg.includes("intuitObject"));
+  assert.match(describeQuickBooksError("QuickBooks query failed: 401 AuthenticationFailed"), /expired/i);
+  assert.match(describeQuickBooksError("QuickBooks query failed: 429 ThrottleExceeded"), /busy/i);
+  assert.match(describeQuickBooksError("something strange"), /returned an error/i);
+  assert.strictEqual(describeQuickBooksError(undefined, "Could not reach QuickBooks."), "Could not reach QuickBooks.");
+});
+test("bank errors: Plaid's reason is explained with its code, and the request (which holds the access token) is never shown", () => {
+  const { describePlaidError } = L("plaid-errors");
+  const make = (code) => ({ message: "Request failed with status code 400", config: { data: JSON.stringify({ access_token: "access-sandbox-SECRET" }) }, response: { status: 400, data: { error_type: "ITEM_ERROR", error_code: code, error_message: "…" } } });
+  assert.match(describePlaidError(make("ITEM_LOGIN_REQUIRED")), /sign in again.*ITEM_LOGIN_REQUIRED/s);
+  assert.match(describePlaidError(make("INVALID_ACCESS_TOKEN")), /no longer valid/);
+  assert.match(describePlaidError(make("PRODUCT_NOT_READY")), /still preparing/);
+  assert.match(describePlaidError(make("SOMETHING_NEW")), /SOMETHING_NEW/);
+  for (const code of ["ITEM_LOGIN_REQUIRED", "SOMETHING_NEW"]) assert.ok(!describePlaidError(make(code)).includes("SECRET"));
+  assert.match(describePlaidError({ message: "boom" }), /Could not reach the bank service/);
+  assert.match(describePlaidError({ response: { status: 400, data: {} } }), /status 400/);
 });
 
 // ═══ The daily job at scale ═══
