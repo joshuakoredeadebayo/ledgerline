@@ -26,6 +26,7 @@ export function KpiCard({
   badge,
   subtext,
   tone = "neutral",
+  subtextTone = "muted",
   href,
   className,
   children,
@@ -36,10 +37,16 @@ export function KpiCard({
   badge?: React.ReactNode;
   subtext?: React.ReactNode;
   tone?: KpiTone;
+  /** "link" shows the caption in the brand blue, for cards that lead somewhere to act. */
+  subtextTone?: "muted" | "link";
   href?: string;
   className?: string;
   children?: React.ReactNode;
 }) {
+  // Long amounts (for example ₦123,456,789.00) get a smaller size so they never spill out of a narrow card.
+  const length = typeof value === "string" || typeof value === "number" ? String(value).length : 0;
+  const valueSize = length > 13 ? "text-lg leading-7" : length > 10 ? "text-xl leading-8" : "text-[1.6rem] leading-8";
+
   const body = (
     <>
       <div className="flex items-center justify-between gap-2">
@@ -50,11 +57,11 @@ export function KpiCard({
         {href && <ChevronRight className="h-5 w-5 shrink-0 text-ink-300" />}
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span className="text-[1.6rem] font-bold leading-8 2xl:text-[1.85rem] tracking-tight tabular-nums text-ink-900">{value}</span>
+        <span className={cn("font-bold tracking-tight tabular-nums text-ink-900", valueSize)}>{value}</span>
         {badge && <span className="shrink-0 whitespace-nowrap">{badge}</span>}
       </div>
       {children}
-      {subtext && <p className="mt-2.5 text-xs text-ink-500">{subtext}</p>}
+      {subtext && <p className={cn("mt-2.5 text-xs", subtextTone === "link" ? "font-medium text-accent-600" : "text-ink-500")}>{subtext}</p>}
     </>
   );
 

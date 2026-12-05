@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { AlertTriangle, ArrowDownCircle, ArrowUpCircle, ChevronRight, ClipboardCheck, GitMerge, Landmark, ListChecks } from "lucide-react";
+import { AlertTriangle, ArrowDownCircle, ArrowUpCircle, BarChart3, CalendarClock, ChevronRight, CircleAlert, ClipboardCheck, GitMerge, Landmark, ListChecks, Receipt, Scale, ShieldCheck } from "lucide-react";
 import { cn, formatCurrency } from "@/lib/utils";
 import { Badge, type BadgeStatus } from "@/components/ui/badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { KpiCard } from "@/components/dashboard/kpi-card";
+import { SectionTitle } from "@/components/dashboard/section-title";
 import { DashboardPeriodSelect } from "@/components/dashboard/dashboard-period-select";
 import { PageHero } from "@/components/layout/page-hero";
 import { CashFlowChart } from "@/components/dashboard/cash-flow-chart";
@@ -80,25 +81,27 @@ export function DashboardView({ vm }: { vm: DashboardViewModel }) {
       )}
 
       {/* KPI row */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-6 2xl:grid-cols-5">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(178px,1fr))] gap-4">
         <KpiCard
           icon={<AlertTriangle className="h-4 w-4" />}
           label="Open exceptions"
           value={vm.openExceptions}
-          tone={vm.openExceptions ? "exception" : "neutral"}
+          tone="exception"
           badge={vm.openExceptions > 0 ? <Badge status="exception" /> : undefined}
           subtext="Need a decision"
-          className="xl:col-span-2 2xl:col-span-1"
+          subtextTone="link"
+         
           href="/reconciliation/exceptions"
         />
         <KpiCard
           icon={<GitMerge className="h-4 w-4" />}
           label="Matches pending review"
           value={vm.pendingMatches}
-          tone={vm.pendingMatches ? "pending" : "neutral"}
+          tone="pending"
           badge={vm.pendingMatches > 0 ? <Badge status="pending" label="Pending" /> : undefined}
           subtext="Awaiting your confirmation"
-          className="xl:col-span-2 2xl:col-span-1"
+          subtextTone="link"
+         
           href="/reconciliation/pending-matches"
         />
         <KpiCard
@@ -107,22 +110,22 @@ export function DashboardView({ vm }: { vm: DashboardViewModel }) {
           value={vm.closePeriod ? vm.closePeriod.label : "None"}
           tone="info"
           subtext={vm.closePeriod ? `${vm.closePeriod.statusLabel} · ${vm.checklistDone} of ${vm.checklistTotal} tasks done` : "No close period is open"}
-          className="xl:col-span-2 2xl:col-span-1"
+         
           href="/close"
         />
         <KpiCard
           icon={<Landmark className="h-4 w-4" />}
           label="Bank vs ledger"
           value={fmt(Math.abs(vm.difference))}
-          tone={balanced ? "matched" : "exception"}
-          badge={<Badge status={balanced ? "matched" : "exception"} label={balanced ? "Balanced" : "Difference"} />}
+          tone="matched"
+          badge={<Badge status={balanced ? "matched" : "pending"} label={balanced ? "Balanced" : "Difference"} />}
           subtext={`Bank ${fmt(vm.bankNet)} · Ledger ${fmt(vm.ledgerNet)}`}
-          className="xl:col-span-3 2xl:col-span-1"
+         
         />
         <KpiCard
           icon={<ListChecks className="h-4 w-4" />}
           label="Reconciliation progress"
-          className="sm:col-span-2 xl:col-span-3 2xl:col-span-1"
+         
           value={`${vm.progressPct}%`}
           tone="info"
           subtext={`${vm.matchedCount.toLocaleString()} of ${vm.reconcilable.toLocaleString()} matched`}
@@ -145,12 +148,12 @@ export function DashboardView({ vm }: { vm: DashboardViewModel }) {
         <section className={cn(card, "lg:col-span-3")}>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 className={cardTitle}>Cash flow overview</h2>
+              <SectionTitle icon={<BarChart3 className="h-4 w-4" />}>Cash flow overview</SectionTitle>
               <p className="text-xs text-ink-500">Daily bank activity · {vm.monthLabel} · {vm.currency}</p>
             </div>
             <div className="flex items-center gap-4 text-xs text-ink-600">
               <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-accent-500" />Money out</span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#7C4DFF]" />Money in</span>
+              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#22C55E]" />Money in</span>
             </div>
           </div>
           <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-[1fr_12.5rem]">
@@ -171,14 +174,14 @@ export function DashboardView({ vm }: { vm: DashboardViewModel }) {
             />
             <div className="space-y-4 md:border-l md:border-ink-100 md:pl-5">
               <div className="flex items-start gap-3">
-                <ArrowDownCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#26b36f]" />
+                <ArrowUpCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#26b36f]" />
                 <div>
                   <p className="text-xs text-ink-500">Total money in</p>
                   <p className="text-lg font-semibold tracking-tight tabular-nums text-ink-900">{fmt(vm.totalIn)}</p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
-                <ArrowUpCircle className="mt-0.5 h-5 w-5 shrink-0 text-status-exception" />
+                <ArrowDownCircle className="mt-0.5 h-5 w-5 shrink-0 text-status-exception" />
                 <div>
                   <p className="text-xs text-ink-500">Total money out</p>
                   <p className="text-lg font-semibold tracking-tight tabular-nums text-ink-900">{fmt(vm.totalOut)}</p>
@@ -195,7 +198,7 @@ export function DashboardView({ vm }: { vm: DashboardViewModel }) {
         <section className={cn(card, "lg:col-span-2")}>
           <div className="flex items-start justify-between">
             <div>
-              <h2 className={cardTitle}>Reconciliation overview</h2>
+              <SectionTitle icon={<Scale className="h-4 w-4" />}>Reconciliation overview</SectionTitle>
               <p className="text-xs text-ink-500">{vm.monthLabel}</p>
             </div>
             <Link href="/reconciliation" className={cardLink}>View all</Link>
@@ -229,7 +232,7 @@ export function DashboardView({ vm }: { vm: DashboardViewModel }) {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <section className={cn(card, "px-0 pb-2 lg:col-span-3")}>
           <div className="flex items-center justify-between px-5">
-            <h2 className={cardTitle}>Recent transactions</h2>
+            <SectionTitle icon={<Receipt className="h-4 w-4" />}>Recent transactions</SectionTitle>
             <Link href="/reconciliation" className={cardLink}>View all</Link>
           </div>
           {vm.recent.length > 0 ? (
@@ -268,7 +271,7 @@ export function DashboardView({ vm }: { vm: DashboardViewModel }) {
 
         <section className={cn(card, "lg:col-span-2")}>
           <div className="flex items-center justify-between">
-            <h2 className={cardTitle}>Outstanding items</h2>
+            <SectionTitle icon={<CircleAlert className="h-4 w-4" />} tone="navy">Outstanding items</SectionTitle>
             <Link href="/reconciliation" className={cardLink}>View all</Link>
           </div>
           <ul className="mt-3 space-y-0.5">
@@ -305,7 +308,7 @@ export function DashboardView({ vm }: { vm: DashboardViewModel }) {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <section className={cn(card, "lg:col-span-3")}>
           <div className="flex items-center justify-between">
-            <h2 className={cardTitle}>Upcoming deadlines</h2>
+            <SectionTitle icon={<CalendarClock className="h-4 w-4" />} tone="amber">Upcoming deadlines</SectionTitle>
             <Link href="/close" className={cardLink}>View close</Link>
           </div>
           {vm.deadlines.length > 0 ? (
@@ -330,7 +333,7 @@ export function DashboardView({ vm }: { vm: DashboardViewModel }) {
         </section>
 
         <section className={cn(card, "lg:col-span-2")}>
-          <h2 className={cardTitle}>Health &amp; compliance</h2>
+          <SectionTitle icon={<ShieldCheck className="h-4 w-4" />} tone="green">Health &amp; compliance</SectionTitle>
           <ul className="mt-2 divide-y divide-ink-100">
             {vm.health.map((row) => {
               const healthy = row.total > 0 && row.done === row.total;

@@ -22,9 +22,9 @@ const NAV: { href: string; label: string; icon: typeof LayoutDashboard; permissi
 
 const itemClass = (active: boolean) =>
   cn(
-    "relative flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-[15px] font-medium transition-colors",
+    "relative flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-[15px] font-medium transition-colors [@media(max-height:760px)]:py-1.5",
     active
-      ? "bg-white/[0.12] text-white before:absolute before:bottom-2.5 before:left-0 before:top-2.5 before:w-[3px] before:rounded-full before:bg-accent-300"
+      ? "bg-accent-500 text-white shadow-lg shadow-black/25"
       : "text-white/70 hover:bg-white/[0.07] hover:text-white"
   );
 
@@ -35,8 +35,11 @@ export function Sidebar({ role }: { role: Role }) {
 
   return (
     <aside className="relative flex h-full w-60 shrink-0 flex-col overflow-hidden bg-gradient-to-b from-navy-900 via-navy-950 to-navy-950 print:hidden">
-      {/* A faint glow low on the left, well behind the text, instead of a solid curve across the labels. */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_55%_at_0%_100%,rgba(16,13,237,0.30),transparent_65%)]" />
+      {/* A wave of brand blue, kept to the bottom block (Settings and Log Out) so it never runs behind the menu. */}
+      <svg aria-hidden viewBox="0 0 240 170" preserveAspectRatio="none" className="pointer-events-none absolute bottom-0 left-0 h-[170px] w-full">
+        <path d="M0 40 C 55 48, 150 90, 240 150 L240 170 L0 170 Z" fill="#100DED" opacity="0.9" />
+        <path d="M0 100 C 60 108, 150 135, 240 160 L240 170 L0 170 Z" fill="#02007C" opacity="0.8" />
+      </svg>
 
       <div className="relative z-10 px-5 pb-3 pt-6">
         <Link href="/dashboard" aria-label="Ledgerline home">
@@ -44,7 +47,7 @@ export function Sidebar({ role }: { role: Role }) {
         </Link>
       </div>
 
-      <nav aria-label="Main" className="relative z-10 flex-1 space-y-1.5 px-3 pt-5">
+      <nav aria-label="Main" className="relative z-10 min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 pt-5">
         {visible.map(({ href, label, icon: Icon }) => (
           <Link key={href} href={href} aria-current={pathname.startsWith(href) ? "page" : undefined} className={itemClass(pathname.startsWith(href))}>
             <Icon className="h-5 w-5" strokeWidth={1.9} />
@@ -53,7 +56,7 @@ export function Sidebar({ role }: { role: Role }) {
         ))}
       </nav>
 
-      <div className="relative z-10 space-y-1.5 px-3 pb-5">
+      <div className="relative z-10 shrink-0 space-y-1.5 px-3 pb-5 pt-2">
         {role === "auditor" && (
           <Link href="/settings/audit-log" className={itemClass(pathname.startsWith("/settings/audit-log"))}>
             <ShieldCheck className="h-5 w-5" strokeWidth={1.9} />

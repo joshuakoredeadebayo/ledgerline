@@ -36,8 +36,9 @@ export function PageHero({
     >
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(55%_140%_at_100%_0%,rgba(16,13,237,0.55),transparent_65%)]" />
       <svg aria-hidden viewBox="0 0 1200 220" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
-        <path d="M700 220 C 820 160, 920 90, 1040 110 S 1160 60, 1200 30 L1200 220 Z" fill="#ffffff" opacity="0.04" />
-        <path d="M880 220 C 950 180, 1020 160, 1090 168 S 1170 140, 1200 120 L1200 220 Z" fill="#ffffff" opacity="0.05" />
+        <path d="M520 220 C 660 150, 780 40, 930 70 S 1120 30, 1200 -10 L1200 220 Z" fill="#100DED" opacity="0.32" />
+        <path d="M760 220 C 860 160, 960 130, 1050 140 S 1160 110, 1200 80 L1200 220 Z" fill="#100DED" opacity="0.38" />
+        <path d="M900 220 C 960 190, 1030 170, 1100 176 S 1180 160, 1200 150 L1200 220 Z" fill="#010146" opacity="0.45" />
       </svg>
 
       <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
