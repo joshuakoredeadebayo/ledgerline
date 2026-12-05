@@ -203,6 +203,19 @@ test("secrets in the database: the bank and QuickBooks tokens are read only thro
   // plaid.ts may only *write* the token when a bank is first connected, and may not select it through the user's session
   assert.ok(!/\.select\(\s*["'`][^"'`]*access_token/.test(read("lib/actions/plaid.ts")));
 });
+test("secrets in the database: tokens are WRITTEN only by the server-only helper (an upsert needs read permission on the columns it updates)", () => {
+  const ALLOWED = new Set(["lib/supabase/secrets.ts", "lib/quickbooks/client.ts", "lib/quickbooks/documents.ts"]);
+  const bad = [];
+  for (const f of SRC) {
+    if (ALLOWED.has(f)) continue;
+    const s = read(f);
+    for (const m of s.matchAll(/\.from\(\s*["'](?:plaid_items|quickbooks_items)["']\s*\)/g)) {
+      const next = s.slice(m.index, m.index + 700);
+      if (/\.(insert|upsert)\(/.test(next) && /(access_token|refresh_token)/.test(next)) bad.push(f);
+    }
+  }
+  assert.deepStrictEqual([...new Set(bad)], [], "a token is being saved through the user's own session; use saveQuickBooksConnection / saveBankConnection");
+});
 
 // ── Transport, headers, debug ──────────────────────────────────────────────────
 test("headers: the app sends HTTPS-only, anti-framing, no-sniffing and referrer protections, and hides its framework", () => {

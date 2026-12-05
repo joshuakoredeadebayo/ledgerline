@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { getCurrentMembership } from "@/lib/actions/membership";
 import { can } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
+import { saveQuickBooksConnection } from "@/lib/supabase/secrets";
 import {
   exchangeCodeForTokens,
   getCompanyInfo,
@@ -78,27 +79,20 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const { data: saved, error } = await supabase
-      .from("quickbooks_items")
-      .upsert(
-        {
-          organization_id: membership.organizationId,
-          realm_id: realmId,
-          access_token: tokens.accessToken,
-          refresh_token: tokens.refreshToken,
-          access_token_expires_at: expiresAt,
-          company_name: company.companyName,
-          status: "active",
-          created_by: membership.userId,
-          // Only set when connecting for a specific entity; reconnecting a shared connection leaves it alone.
-          ...(entityId ? { entity_id: entityId } : {}),
-        },
-        { onConflict: "organization_id,realm_id" }
-      )
-      .select("id")
-      .single();
+    // The tokens are saved on the server only (the signed-in session can't touch those columns).
+    const { id: savedId, error } = await saveQuickBooksConnection({
+      organizationId: membership.organizationId,
+      realmId,
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      accessTokenExpiresAt: expiresAt,
+      companyName: company.companyName,
+      createdBy: membership.userId,
+      entityId,
+    });
+    const saved = { id: savedId };
 
-    if (error) return fail(error.message);
+    if (error) return fail("QuickBooks was authorized but the connection could not be saved. Please try again.");
 
     await supabase.from("audit_log").insert({
       organization_id: membership.organizationId,

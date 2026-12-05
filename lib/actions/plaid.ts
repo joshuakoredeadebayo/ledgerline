@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { CountryCode, Products } from "plaid";
 import { plaidClient } from "@/lib/plaid/client";
 import { createClient } from "@/lib/supabase/server";
-import { getPlaidAccessToken } from "@/lib/supabase/secrets";
+import { getPlaidAccessToken, saveBankConnection } from "@/lib/supabase/secrets";
 import { describePlaidError } from "@/lib/plaid-errors";
 import { getCurrentMembership } from "@/lib/actions/membership";
 import { assertPermission } from "@/lib/permissions";
@@ -127,21 +127,12 @@ export async function exchangePublicToken(publicToken: string, presetEntityId?: 
     return { error: describePlaidError(err, "Could not connect to your bank.") };
   }
 
-  const { data: plaidItem, error: itemError } = await supabase
-    .from("plaid_items")
-    .insert({
-      organization_id: membership.organizationId,
-      item_id: itemId,
-      access_token: accessToken,
-      institution_name: institutionName,
-      created_by: membership.userId,
-    })
-    .select("id")
-    .single();
-
-  if (itemError || !plaidItem) {
-    return { error: itemError?.message ?? "Could not save the bank connection." };
+  // The access token is saved on the server only.
+  const saved = await saveBankConnection({ organizationId: membership.organizationId, itemId, accessToken, institutionName: institutionName ?? null, createdBy: membership.userId });
+  if (!saved.id) {
+    return { error: "The bank was connected but the connection could not be saved. Please try again." };
   }
+  const plaidItem = { id: saved.id };
 
   let plaidAccounts;
   try {
