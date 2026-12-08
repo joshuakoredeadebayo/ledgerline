@@ -62,7 +62,7 @@ export default async function ClosePeriodPage({ params }: { params: Promise<{ pe
   const canToggle = membership ? can(membership.role, "close.manage_checklist") : false;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="max-w-2xl space-y-6">
       <div>
         <Link href="/close" className="mb-2 inline-flex items-center gap-1 text-sm text-ink-500 hover:text-ink-800">
           <ChevronLeft className="h-3.5 w-3.5" />

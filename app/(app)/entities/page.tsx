@@ -95,7 +95,7 @@ export default async function EntitiesPage() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="w-full space-y-6">
       <PageHeader title="Entities" description="Legal entities within your organization. Each one has its own chart of accounts and books." />
 
       {canManage && (

@@ -44,7 +44,7 @@ export default async function RecurringPage() {
   const nextUp = [...active].sort((a, b) => a.next_run_date.localeCompare(b.next_run_date))[0];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="w-full space-y-6">
       <PageHeader
         title="Recurring entries"
         description={<>Rent, subscriptions, salaries and other regular entries. Each one prepares a <span className="font-semibold text-ink-800">draft</span> journal entry on its date, which you review before posting. Nothing is posted automatically.</>}

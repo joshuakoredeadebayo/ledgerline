@@ -130,7 +130,7 @@ export default async function EntityDetailPage({
     a.plaid_account_id && a.quickbooks_account_id ? "Plaid + QuickBooks" : a.source === "plaid" ? "Bank (Plaid)" : a.source === "quickbooks" ? "QuickBooks" : "Manual";
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="w-full space-y-6">
       <div>
         <Link href="/entities" className="inline-flex items-center gap-1 text-xs text-ink-500 hover:text-ink-800">
           <ChevronLeft className="h-3.5 w-3.5" />
@@ -194,7 +194,7 @@ export default async function EntityDetailPage({
 
       {/* Connections */}
       <section className="rounded-xl border border-ink-100 bg-white p-5 shadow-subtle">
-        <h2 className="text-[15px] font-semibold text-ink-900">Connections</h2>
+        <h2 className="text-[0.9375rem] font-semibold text-ink-900">Connections</h2>
           <ul className="mt-2 divide-y divide-ink-100">
             {banks.map((b) => {
               const count = allAccounts.filter((a) => a.plaid_item_id === b.id).length;

@@ -25,7 +25,7 @@ export default async function ImportStatementPage({ params }: { params: Promise<
   const currency = sibling?.currency ?? account.entities?.currency ?? "USD";
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="w-full space-y-6">
       <div>
         <Link href={`/reconciliation/${accountId}`} className="inline-flex items-center gap-1 text-xs text-ink-500 hover:text-ink-800">
           <ChevronLeft className="h-3.5 w-3.5" />

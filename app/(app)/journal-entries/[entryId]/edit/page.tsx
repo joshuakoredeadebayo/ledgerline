@@ -24,7 +24,7 @@ export default async function EditJournalEntryPage({ params }: { params: Promise
   const { entities, accounts } = await loadJournalFormData();
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="w-full space-y-6">
       <div>
         <Link href={`/journal-entries/${entryId}`} className="inline-flex items-center gap-1 text-xs text-ink-500 hover:text-ink-800">
           <ChevronLeft className="h-3.5 w-3.5" />

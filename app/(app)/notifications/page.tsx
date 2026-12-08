@@ -9,7 +9,7 @@ export default async function NotificationsPage() {
   const { unread, items } = await listNotifications(100);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="max-w-3xl space-y-6">
       <PageHeader
         title="Notifications"
         description={<>{unread > 0 ? `${unread} unread. ` : "Nothing unread. "}Choose which ones also reach your email under <Link href="/settings/account" className="font-medium text-accent-600 hover:text-accent-700">My account</Link>.</>}

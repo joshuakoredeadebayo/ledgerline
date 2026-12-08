@@ -24,7 +24,7 @@ export default async function NewJournalEntryPage({
   const { entities, accounts } = await loadJournalFormData();
   if (entities.length === 0) {
     return (
-      <div className="mx-auto max-w-3xl">
+      <div className="max-w-3xl">
         <EmptyState title="Add an entity first" description="Journal entries belong to an entity and use its accounts." />
       </div>
     );
@@ -49,7 +49,7 @@ export default async function NewJournalEntryPage({
   const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? (sp.date as string) : new Date().toISOString().slice(0, 10);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="w-full space-y-6">
       <div>
         <Link href="/journal-entries" className="inline-flex items-center gap-1 text-xs text-ink-500 hover:text-ink-800">
           <ChevronLeft className="h-3.5 w-3.5" />

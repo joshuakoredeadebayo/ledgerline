@@ -256,7 +256,7 @@ export default async function MatchingWorkspacePage({
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="w-full space-y-6">
       <div>
         <Link href="/reconciliation" className="mb-2 inline-flex items-center gap-1 text-sm text-ink-500 hover:text-ink-800">
           <ChevronLeft className="h-3.5 w-3.5" />

@@ -27,14 +27,14 @@ export default async function MyAccountPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="w-full space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-ink-900">My account</h1>
         <p className="mt-1 text-sm text-ink-500">Your sign-in details. Only you can see this page.</p>
       </div>
 
       <section className="rounded-xl border border-ink-100 bg-white p-5 shadow-subtle">
-        <h2 className="text-[15px] font-semibold text-ink-900">Profile</h2>
+        <h2 className="text-[0.9375rem] font-semibold text-ink-900">Profile</h2>
         <dl className="mt-3 divide-y divide-ink-100 text-sm">
           {rows.map((r) => (
             <div key={r.label} className="flex flex-col gap-0.5 py-2.5 sm:flex-row sm:gap-6">
@@ -47,19 +47,19 @@ export default async function MyAccountPage() {
       </section>
 
       <section className="rounded-xl border border-ink-100 bg-white p-5 shadow-subtle">
-        <h2 className="text-[15px] font-semibold text-ink-900">Email notifications</h2>
+        <h2 className="text-[0.9375rem] font-semibold text-ink-900">Email notifications</h2>
         <p className="mb-2 mt-0.5 text-xs text-ink-500">Choose which notifications also reach your inbox.</p>
         <NotificationPreferencesForm initial={prefs} emailConfigured={isEmailConfigured()} />
       </section>
 
       <section className="rounded-xl border border-ink-100 bg-white p-5 shadow-subtle">
-        <h2 className="text-[15px] font-semibold text-ink-900">Password</h2>
+        <h2 className="text-[0.9375rem] font-semibold text-ink-900">Password</h2>
         <p className="mb-4 mt-0.5 text-xs text-ink-500">You&apos;ll stay signed in on this device after changing it.</p>
         <ChangePasswordForm />
       </section>
 
       <section className="rounded-xl border border-ink-100 bg-white p-5 shadow-subtle">
-        <h2 className="text-[15px] font-semibold text-ink-900">Sign out</h2>
+        <h2 className="text-[0.9375rem] font-semibold text-ink-900">Sign out</h2>
         <p className="mb-4 mt-0.5 text-xs text-ink-500">End your session on this device.</p>
         <form action={logout}>
           <Button type="submit" variant="secondary">

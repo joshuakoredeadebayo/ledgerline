@@ -73,7 +73,7 @@ export default async function JournalEntriesPage({
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="w-full space-y-6">
       <PageHeader
         title="Journal entries"
         description="Adjusting entries for things like bank fees and corrections. Drafts can be edited; posted entries can only be reversed."

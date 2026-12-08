@@ -23,7 +23,7 @@ export default async function VatReportPage({ searchParams }: { searchParams: Pr
   if (!membership) return null;
   if (!can(membership.role, "reports.view")) {
     return (
-      <div className="mx-auto max-w-3xl">
+      <div className="max-w-3xl">
         <EmptyState title="You don't have access to reports" description="Ask an owner if you need it." />
       </div>
     );
@@ -35,7 +35,7 @@ export default async function VatReportPage({ searchParams }: { searchParams: Pr
 
   if (entities.length === 0) {
     return (
-      <div className="mx-auto max-w-3xl space-y-4">
+      <div className="max-w-3xl space-y-4">
         <Link href="/reports" className="inline-flex items-center gap-1 text-xs text-ink-500 hover:text-ink-800">
           <ChevronLeft className="h-3.5 w-3.5" />
           Reports
@@ -61,7 +61,7 @@ export default async function VatReportPage({ searchParams }: { searchParams: Pr
   const bucketRows = (title: string, buckets: typeof s.salesByCode) => (
     <section className="print-avoid-break rounded-xl border border-ink-100 bg-white shadow-subtle print:shadow-none">
       <div className="border-b border-ink-100 px-5 py-3">
-        <h2 className="text-[15px] font-semibold text-ink-900">{title}</h2>
+        <h2 className="text-[0.9375rem] font-semibold text-ink-900">{title}</h2>
       </div>
       <table className="w-full text-sm">
         <thead>
@@ -87,7 +87,7 @@ export default async function VatReportPage({ searchParams }: { searchParams: Pr
   );
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="w-full space-y-6">
       <div className="print:hidden">
         <Link href="/reports" className="inline-flex items-center gap-1 text-xs text-ink-500 hover:text-ink-800">
           <ChevronLeft className="h-3.5 w-3.5" />
@@ -172,7 +172,7 @@ export default async function VatReportPage({ searchParams }: { searchParams: Pr
 
       <section className="rounded-xl border border-ink-100 bg-white shadow-subtle print:shadow-none">
         <div className="border-b border-ink-100 px-5 py-3">
-          <h2 className="text-[15px] font-semibold text-ink-900">
+          <h2 className="text-[0.9375rem] font-semibold text-ink-900">
             Entries included <span className="font-normal text-ink-500">({report.records.length})</span>
           </h2>
         </div>

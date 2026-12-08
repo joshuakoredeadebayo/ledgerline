@@ -132,7 +132,7 @@ export function VatHelper({
     <section className="space-y-4 rounded-xl border border-accent-300 bg-white p-5 shadow-subtle">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-[15px] font-semibold text-ink-900">VAT helper ({entity.vatRate}%)</h2>
+          <h2 className="text-[0.9375rem] font-semibold text-ink-900">VAT helper ({entity.vatRate}%)</h2>
           <p className="mt-0.5 text-xs text-ink-500">Fills in the entry lines below. You can still change them afterwards, and the VAT is checked again before posting.</p>
         </div>
         <button type="button" onClick={() => setOpen(false)} className="text-xs font-medium text-ink-500 hover:text-ink-800">

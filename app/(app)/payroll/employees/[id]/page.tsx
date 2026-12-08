@@ -19,7 +19,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
   const canPrepare = can(membership.role, "payroll.prepare");
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="w-full space-y-6">
       <PageHeader back={{ href: "/payroll/employees", label: "Employees" }} title={e.full_name} description={canPrepare ? "Changes apply to payroll runs created or recalculated from now on. Past runs are not changed." : "You can view this employee but not change them."} />
       <EmployeeForm
         entities={entities}

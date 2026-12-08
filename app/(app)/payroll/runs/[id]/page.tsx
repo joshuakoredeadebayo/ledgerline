@@ -59,7 +59,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
   const link = (p: number) => `/payroll/runs/${id}?${new URLSearchParams({ ...(q ? { q } : {}), page: String(p) }).toString()}`;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="w-full space-y-6">
       <PageHeader
         back={{ href: "/payroll", label: "Payroll" }}
         title={
@@ -103,7 +103,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
       </div>
 
       <section className="rounded-2xl border border-ink-100 bg-white p-5 shadow-subtle">
-        <h2 className="text-[15px] font-semibold text-ink-900">To pay over after payday</h2>
+        <h2 className="text-[0.9375rem] font-semibold text-ink-900">To pay over after payday</h2>
         <p className="mb-3 mt-0.5 text-xs text-ink-500">What this run owes to each authority. Check the current payment deadlines with your tax adviser.</p>
         <dl className="grid grid-cols-1 gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
           {remit.map(([label, value]) => (

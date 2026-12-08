@@ -44,7 +44,7 @@ export function GlobalSearch({ className }: { className?: string }) {
         placeholder="Search anything…"
         className="h-10 w-full rounded-full border border-transparent bg-accent-50 pl-10 pr-14 text-sm text-ink-900 placeholder:text-ink-500 focus:border-accent-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-accent-100"
       />
-      <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-ink-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-ink-400 sm:block">Ctrl K</kbd>
+      <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-ink-200 bg-white px-1.5 py-0.5 text-[0.7rem] font-medium text-ink-400 sm:block">Ctrl K</kbd>
     </form>
   );
 }

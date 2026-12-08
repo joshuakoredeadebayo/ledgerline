@@ -36,7 +36,7 @@ export default async function BudgetsPage({ searchParams }: { searchParams: Prom
   );
   if (!entity) {
     return (
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="w-full space-y-6">
         {header}
         <EmptyState title="Add an entity first" description="Budgets belong to an entity's accounts." />
       </div>
@@ -90,7 +90,7 @@ export default async function BudgetsPage({ searchParams }: { searchParams: Prom
   const canEdit = can(membership.role, "journal_entries.draft");
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="w-full space-y-6">
       {header}
 
       <div className="flex flex-wrap items-center justify-between gap-3">

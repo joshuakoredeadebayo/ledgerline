@@ -35,7 +35,7 @@ export default async function PayslipPage({ params }: { params: Promise<{ id: st
   );
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="max-w-3xl space-y-6">
       <PageHeader back={{ href: `/payroll/runs/${id}`, label: "Payroll run" }} title="Payslip" actions={<PrintButton />} />
 
       <article className="rounded-2xl border border-ink-100 bg-white p-8 shadow-subtle print:border-0 print:p-0 print:shadow-none">

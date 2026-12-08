@@ -69,7 +69,7 @@ export default async function ClosePage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="max-w-3xl space-y-6">
       <PageHeader title="Close" description="This month's close status across your entities." />
 
       {rows.length > 0 ? (

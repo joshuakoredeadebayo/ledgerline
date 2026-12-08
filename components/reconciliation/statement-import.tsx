@@ -223,7 +223,7 @@ export function StatementImport({ accountId, accountName, currency }: { accountI
     <div className="space-y-5">
       <section className="space-y-4 rounded-xl border border-ink-100 bg-white p-5 shadow-subtle">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[15px] font-semibold text-ink-900">1. Check the columns</h2>
+          <h2 className="text-[0.9375rem] font-semibold text-ink-900">1. Check the columns</h2>
           <button type="button" onClick={reset} disabled={importing} className="text-xs font-medium text-accent-600 hover:text-accent-700 disabled:opacity-50">
             Choose a different file
           </button>
@@ -322,7 +322,7 @@ export function StatementImport({ accountId, accountName, currency }: { accountI
       </section>
 
       <section className="space-y-3 rounded-xl border border-ink-100 bg-white p-5 shadow-subtle">
-        <h2 className="text-[15px] font-semibold text-ink-900">2. Check the preview</h2>
+        <h2 className="text-[0.9375rem] font-semibold text-ink-900">2. Check the preview</h2>
         {missing ? (
           <p className="text-sm text-ink-500">Choose the date and amount columns above to see a preview.</p>
         ) : valid.length === 0 ? (

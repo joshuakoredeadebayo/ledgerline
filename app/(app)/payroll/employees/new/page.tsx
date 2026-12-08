@@ -15,7 +15,7 @@ export default async function NewEmployeePage() {
   const entities: { id: string; name: string; currency: string }[] = data ?? [];
   if (entities.length === 0) {
     return (
-      <div className="mx-auto max-w-3xl">
+      <div className="max-w-3xl">
         <EmptyState title="Add an entity first" description="Employees are paid by an entity." />
       </div>
     );
@@ -23,7 +23,7 @@ export default async function NewEmployeePage() {
   const rulesByEntity = await loadRulesByEntity(supabase, entities.map((e) => e.id));
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="w-full space-y-6">
       <PageHeader back={{ href: "/payroll/employees", label: "Employees" }} title="Add an employee" description="Their details and what they are paid each month." />
       <EmployeeForm
         entities={entities}

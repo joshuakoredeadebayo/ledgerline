@@ -46,7 +46,7 @@ export interface DashboardViewModel {
 }
 
 const card = "rounded-xl border border-ink-100 bg-white p-5 shadow-subtle";
-const cardTitle = "text-[15px] font-semibold text-ink-900";
+const cardTitle = "text-[0.9375rem] font-semibold text-ink-900";
 const cardLink = "text-xs font-medium text-accent-600 hover:text-accent-700";
 
 export function DashboardView({ vm }: { vm: DashboardViewModel }) {
@@ -54,7 +54,7 @@ export function DashboardView({ vm }: { vm: DashboardViewModel }) {
   const balanced = vm.difference === 0;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5">
+    <div className="w-full space-y-5">
       {/* Greeting + month picker */}
       <PageHero
         title={`Good to see you, ${vm.userName}.`}
@@ -149,14 +149,14 @@ export function DashboardView({ vm }: { vm: DashboardViewModel }) {
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <SectionTitle icon={<BarChart3 className="h-4 w-4" />}>Cash flow overview</SectionTitle>
-              <p className="text-xs text-ink-500">Daily bank activity · {vm.monthLabel} · {vm.currency}</p>
+              <p className="text-xs text-ink-500">Bank activity · {vm.monthLabel} · {vm.currency}</p>
             </div>
             <div className="flex items-center gap-4 text-xs text-ink-600">
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-accent-500" />Money out</span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#22C55E]" />Money in</span>
+              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-accent-500" />Money in</span>
+              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#8C9BFF]" />Money out</span>
             </div>
           </div>
-          <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-[1fr_12.5rem]">
+          <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,1fr)_12.5rem]">
             <CashFlowChart
               daily={vm.daily}
               currency={vm.currency}
@@ -316,7 +316,7 @@ export function DashboardView({ vm }: { vm: DashboardViewModel }) {
               {vm.deadlines.map((d, i) => (
                 <li key={`${d.title}-${i}`} className="flex gap-3 rounded-lg bg-ink-50 p-3">
                   <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-lg bg-accent-50 text-accent-700">
-                    <span className="text-[10px] font-medium uppercase">{d.month}</span>
+                    <span className="text-[0.7rem] font-medium uppercase">{d.month}</span>
                     <span className="text-base font-semibold leading-none">{d.day}</span>
                   </div>
                   <div className="min-w-0">

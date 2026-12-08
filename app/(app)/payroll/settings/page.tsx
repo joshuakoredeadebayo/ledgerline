@@ -27,7 +27,7 @@ export default async function PayrollSettingsPage({ searchParams }: { searchPara
   );
   if (!entity) {
     return (
-      <div className="mx-auto max-w-4xl space-y-6">
+      <div className="max-w-4xl space-y-6">
         {header}
         <EmptyState title="Add an entity first" description="Payroll rules and accounts belong to an entity." />
       </div>
@@ -38,7 +38,7 @@ export default async function PayrollSettingsPage({ searchParams }: { searchPara
   const { data: accountRows } = await supabase.from("accounts").select("id, name, code, account_type").eq("entity_id", entity.id).is("archived_at", null).in("account_type", ["expense", "liability"]).order("code");
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="max-w-4xl space-y-6">
       {header}
       {entities.length > 1 && (
         <div className="flex flex-wrap gap-2">

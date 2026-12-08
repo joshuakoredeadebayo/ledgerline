@@ -119,7 +119,7 @@ export function EmployeeForm({
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <div className="space-y-5 lg:col-span-2">
         <section className="space-y-4 rounded-2xl border border-ink-100 bg-white p-5 shadow-subtle">
-          <h2 className="text-[15px] font-semibold text-ink-900">Details</h2>
+          <h2 className="text-[0.9375rem] font-semibold text-ink-900">Details</h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="flex flex-col gap-1.5 text-sm font-medium text-ink-700">
               Full name
@@ -171,7 +171,7 @@ export function EmployeeForm({
 
         <section className="space-y-4 rounded-2xl border border-ink-100 bg-white p-5 shadow-subtle">
           <div>
-            <h2 className="text-[15px] font-semibold text-ink-900">Monthly pay</h2>
+            <h2 className="text-[0.9375rem] font-semibold text-ink-900">Monthly pay</h2>
             <p className="mt-0.5 text-xs text-ink-500">Amounts per month. The ticks decide how each item is treated for tax and pension.</p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -247,7 +247,7 @@ export function EmployeeForm({
 
       <aside className="lg:sticky lg:top-4 lg:self-start">
         <section className="rounded-2xl border border-ink-100 bg-white p-5 shadow-subtle">
-          <h2 className="text-[15px] font-semibold text-ink-900">Estimated payslip</h2>
+          <h2 className="text-[0.9375rem] font-semibold text-ink-900">Estimated payslip</h2>
           <p className="mt-0.5 text-xs text-ink-500">A full month, under {entity?.name ?? "this entity"}&apos;s current rules.</p>
           {preview && preview.grossCents > 0 ? (
             <dl className="mt-4 space-y-2 text-sm">

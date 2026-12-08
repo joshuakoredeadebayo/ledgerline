@@ -57,7 +57,7 @@ export default async function PendingMatchesPage({ searchParams }: { searchParam
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="w-full space-y-6">
       <PageHeader
         back={{ href: "/reconciliation", label: "Reconciliation" }}
         title="Matches pending review"

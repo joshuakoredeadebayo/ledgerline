@@ -77,7 +77,7 @@ export default async function JournalEntryDetailPage({ params }: { params: Promi
   const badge = STATUS_BADGE[entry.status] ?? { status: "neutral" as BadgeStatus, label: entry.status };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="w-full space-y-6">
       <div>
         <Link href="/journal-entries" className="inline-flex items-center gap-1 text-xs text-ink-500 hover:text-ink-800">
           <ChevronLeft className="h-3.5 w-3.5" />
@@ -177,7 +177,7 @@ export default async function JournalEntryDetailPage({ params }: { params: Promi
 
       {items.length > 0 && (
         <section className="rounded-xl border border-ink-100 bg-white p-5 shadow-subtle">
-          <h2 className="text-[15px] font-semibold text-ink-900">In reconciliation</h2>
+          <h2 className="text-[0.9375rem] font-semibold text-ink-900">In reconciliation</h2>
           <p className="mb-2 mt-0.5 text-xs text-ink-500">Lines on bank and card accounts appear as ledger items so they can be matched to the bank transaction they explain.</p>
           <ul className="divide-y divide-ink-100 text-sm">
             {items.map((t) => (

@@ -10,6 +10,16 @@
 @layer base {
   html {
     -webkit-font-smoothing: antialiased;
+    /* The whole interface is drawn at 90% of its natural size, which is easier on the eyes on a normal screen.
+       Everything is sized in rem, so this one number scales it all together. Change it here (for example 95%)
+       to make the whole product larger or smaller. Printing and PDFs stay at full size. */
+    font-size: 90%;
+  }
+
+  @media print {
+    html {
+      font-size: 100%;
+    }
   }
 
   body {

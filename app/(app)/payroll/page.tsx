@@ -36,7 +36,7 @@ export default async function PayrollPage() {
   const hasEmployees = (employeeCount ?? 0) > 0;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="w-full space-y-6">
       <PageHeader
         title="Payroll"
         description="Work out monthly pay, tax and pension for your employees, review it, approve it, and post it to the books as a journal entry."

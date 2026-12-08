@@ -68,7 +68,7 @@ export default async function ReconciliationPage() {
   }));
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="w-full space-y-6">
       <PageHeader title="Reconciliation" description="What needs attention, and the accounts you can match." />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

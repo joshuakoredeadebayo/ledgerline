@@ -60,7 +60,8 @@ const config: Config = {
         mono: ["var(--font-mono)", "ui-monospace", "monospace"],
       },
       fontSize: {
-        xs: ["0.75rem", { lineHeight: "1.1rem" }],
+        // 0.78rem so the smallest captions stay readable at the 90% interface scale (set in app/globals.css)
+        xs: ["0.78rem", { lineHeight: "1.15rem" }],
         sm: ["0.8125rem", { lineHeight: "1.25rem" }],
         base: ["0.9375rem", { lineHeight: "1.5rem" }],
         lg: ["1.0625rem", { lineHeight: "1.6rem" }],

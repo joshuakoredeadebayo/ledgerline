@@ -54,7 +54,7 @@ export default async function RecurringDetailPage({ params }: { params: Promise<
   const canEdit = can(membership.role, "journal_entries.draft");
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="w-full space-y-6">
       <div>
         <Link href="/recurring" className="inline-flex items-center gap-1 text-xs text-ink-500 hover:text-ink-800">
           <ChevronLeft className="h-3.5 w-3.5" />
@@ -108,7 +108,7 @@ export default async function RecurringDetailPage({ params }: { params: Promise<
 
       <section className="overflow-hidden rounded-xl border border-ink-100 bg-white shadow-subtle">
         <div className="border-b border-ink-100 px-5 py-3">
-          <h2 className="text-[15px] font-semibold text-ink-900">What it books</h2>
+          <h2 className="text-[0.9375rem] font-semibold text-ink-900">What it books</h2>
         </div>
         <table className="w-full text-sm">
           <thead>
@@ -134,7 +134,7 @@ export default async function RecurringDetailPage({ params }: { params: Promise<
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
         <section className="rounded-xl border border-ink-100 bg-white p-5 shadow-subtle lg:col-span-2">
-          <h2 className="text-[15px] font-semibold text-ink-900">Coming up</h2>
+          <h2 className="text-[0.9375rem] font-semibold text-ink-900">Coming up</h2>
           {coming.length > 0 ? (
             <ul className="mt-3 space-y-1.5 text-sm">
               {coming.map((d) => (
@@ -151,7 +151,7 @@ export default async function RecurringDetailPage({ params }: { params: Promise<
 
         <section className="overflow-hidden rounded-xl border border-ink-100 bg-white shadow-subtle lg:col-span-3">
           <div className="border-b border-ink-100 px-5 py-3">
-            <h2 className="text-[15px] font-semibold text-ink-900">History</h2>
+            <h2 className="text-[0.9375rem] font-semibold text-ink-900">History</h2>
           </div>
           {runs.length > 0 ? (
             <ul className="divide-y divide-ink-100 text-sm">

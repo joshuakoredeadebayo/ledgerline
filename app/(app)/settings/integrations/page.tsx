@@ -67,7 +67,7 @@ export default async function IntegrationsPage({
   for (const j of (jobRows ?? []) as any[]) if (j.plaid_item_id && !lastSync.has(j.plaid_item_id)) lastSync.set(j.plaid_item_id, j.completed_at);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="w-full space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-ink-900">Integrations</h1>
         <p className="mt-1 text-sm text-ink-500">The accounting systems and banks Ledgerline pulls transactions from.</p>
@@ -85,7 +85,7 @@ export default async function IntegrationsPage({
       )}
 
       <section className={card}>
-        <h2 className="text-[15px] font-semibold text-ink-900">QuickBooks Online</h2>
+        <h2 className="text-[0.9375rem] font-semibold text-ink-900">QuickBooks Online</h2>
         <p className="mt-1 text-sm text-ink-500">
           Each entity can be linked to its own QuickBooks company. Import accounts and sync transactions from the entity&apos;s page.
         </p>
@@ -133,7 +133,7 @@ export default async function IntegrationsPage({
       <section className={card}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-[15px] font-semibold text-ink-900">Bank connections</h2>
+            <h2 className="text-[0.9375rem] font-semibold text-ink-900">Bank connections</h2>
             <p className="mt-1 text-sm text-ink-500">Connected through Plaid. Add a bank from the entity it belongs to.</p>
           </div>
           <Link href="/entities" className="text-sm font-medium text-accent-600 hover:text-accent-700">

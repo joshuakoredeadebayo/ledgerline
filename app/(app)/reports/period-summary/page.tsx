@@ -31,7 +31,7 @@ export default async function PeriodSummaryPage({ searchParams }: { searchParams
   if (!membership) return null;
   if (!can(membership.role, "reports.view")) {
     return (
-      <div className="mx-auto max-w-3xl">
+      <div className="max-w-3xl">
         <EmptyState title="You don't have access to reports" description="Ask an owner if you need it." />
       </div>
     );
@@ -59,7 +59,7 @@ export default async function PeriodSummaryPage({ searchParams }: { searchParams
   const openItems = rows.reduce((n, r) => n + r.openExceptions, 0);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="w-full space-y-6">
       <div className="print:hidden">
         <Link href="/reports" className="inline-flex items-center gap-1 text-xs text-ink-500 hover:text-ink-800">
           <ChevronLeft className="h-3.5 w-3.5" />

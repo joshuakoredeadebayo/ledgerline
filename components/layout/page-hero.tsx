@@ -52,7 +52,7 @@ export function PageHero({
             </Link>
           )}
           <h1 className="text-[1.65rem] font-semibold leading-tight tracking-tight text-white">{title}</h1>
-          {description && <p className="mt-1 max-w-3xl text-[14.5px] leading-relaxed text-white/75">{description}</p>}
+          {description && <p className="mt-1 max-w-3xl text-[0.9062rem] leading-relaxed text-white/75">{description}</p>}
         </div>
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
       </div>

@@ -102,7 +102,7 @@ export default async function RemindersPage() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="w-full space-y-6">
       <PageHeader
         title="Reminders"
         description="Invoices and bills read from your QuickBooks, and the spending limits you set. Reminders also reach you by email, as you choose under My account."
@@ -163,7 +163,7 @@ export default async function RemindersPage() {
 
           <section className="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-subtle">
             <div className="border-b border-ink-100 px-5 py-3.5">
-              <h2 className="text-[15px] font-semibold text-ink-900">Overdue invoices</h2>
+              <h2 className="text-[0.9375rem] font-semibold text-ink-900">Overdue invoices</h2>
               <p className="text-xs text-ink-500">Oldest first. Showing up to 25.</p>
             </div>
             {(invoiceRows ?? []).length > 0 ? table(invoiceRows, "invoice") : <p className="px-5 py-6 text-sm text-ink-500">No overdue invoices.</p>}
@@ -171,7 +171,7 @@ export default async function RemindersPage() {
 
           <section className="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-subtle">
             <div className="border-b border-ink-100 px-5 py-3.5">
-              <h2 className="text-[15px] font-semibold text-ink-900">Bills to pay</h2>
+              <h2 className="text-[0.9375rem] font-semibold text-ink-900">Bills to pay</h2>
               <p className="text-xs text-ink-500">Due within {billDays} days, or already overdue. Earliest first. Showing up to 25.</p>
             </div>
             {(billRows ?? []).length > 0 ? table(billRows, "bill") : <p className="px-5 py-6 text-sm text-ink-500">No bills need paying soon.</p>}

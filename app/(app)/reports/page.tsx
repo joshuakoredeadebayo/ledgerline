@@ -37,14 +37,14 @@ export default async function ReportsPage() {
   if (!membership) return null;
   if (!can(membership.role, "reports.view")) {
     return (
-      <div className="mx-auto max-w-3xl">
+      <div className="max-w-3xl">
         <EmptyState title="You don't have access to reports" description="Ask an owner if you need it." />
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="w-full space-y-6">
       <PageHeader title="Reports" description="Every report can be printed or saved as a PDF, and downloaded as a spreadsheet (CSV). For a record of who did what, see the audit log under Settings." />
       <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
         {REPORTS.map((r) => (
@@ -53,7 +53,7 @@ export default async function ReportsPage() {
               <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-50 text-accent-600">
                 <r.icon className="h-4 w-4" />
               </span>
-              <span className="mt-4 flex items-center justify-between text-[15px] font-semibold text-ink-900">
+              <span className="mt-4 flex items-center justify-between text-[0.9375rem] font-semibold text-ink-900">
                 {r.title}
                 <ChevronRight className="h-4 w-4 text-ink-300" />
               </span>

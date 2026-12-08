@@ -111,7 +111,7 @@ export default async function ExceptionsPage({ searchParams }: { searchParams: P
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="w-full space-y-6">
       <PageHeader
         back={{ href: "/reconciliation", label: "Reconciliation" }}
         title="Exceptions"

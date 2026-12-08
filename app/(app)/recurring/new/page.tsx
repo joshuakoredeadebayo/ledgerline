@@ -16,7 +16,7 @@ export default async function NewRecurringPage({ searchParams }: { searchParams:
   const { entities, accounts } = await loadJournalFormData();
   if (entities.length === 0) {
     return (
-      <div className="mx-auto max-w-3xl">
+      <div className="max-w-3xl">
         <EmptyState title="Add an entity first" description="Recurring entries belong to an entity and use its accounts." />
       </div>
     );
@@ -26,7 +26,7 @@ export default async function NewRecurringPage({ searchParams }: { searchParams:
   const today = new Date().toISOString().slice(0, 10);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="max-w-4xl space-y-6">
       <div>
         <Link href="/recurring" className="inline-flex items-center gap-1 text-xs text-ink-500 hover:text-ink-800">
           <ChevronLeft className="h-3.5 w-3.5" />

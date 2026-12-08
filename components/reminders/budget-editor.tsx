@@ -127,7 +127,7 @@ export function BudgetEditor({
     <section className="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-subtle">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-100 px-5 py-3.5">
         <div>
-          <h2 className="text-[15px] font-semibold text-ink-900">Spending limits</h2>
+          <h2 className="text-[0.9375rem] font-semibold text-ink-900">Spending limits</h2>
           <p className="text-xs text-ink-500">Money going out of each account this month counts toward its limit. You&apos;re warned at the share you choose, and again at the limit.</p>
         </div>
         {canEdit && (

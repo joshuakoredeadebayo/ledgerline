@@ -52,7 +52,7 @@ export function KpiCard({
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", toneIcon[tone])}>{icon}</span>
-          <span className="text-[13.5px] font-semibold leading-tight text-ink-800">{label}</span>
+          <span className="text-[0.8438rem] font-semibold leading-tight text-ink-800">{label}</span>
         </div>
         {href && <ChevronRight className="h-5 w-5 shrink-0 text-ink-300" />}
       </div>

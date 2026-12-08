@@ -37,7 +37,7 @@ export function ReminderSettingsForm({ initial, canEdit }: { initial: ReminderSe
   return (
     <section className="space-y-5 rounded-2xl border border-ink-100 bg-white p-6 shadow-subtle">
       <div>
-        <h2 className="text-[15px] font-semibold text-ink-900">What the organization is reminded about</h2>
+        <h2 className="text-[0.9375rem] font-semibold text-ink-900">What the organization is reminded about</h2>
         <p className="mt-0.5 text-xs text-ink-500">
           Reminders go to owners, controllers and accountants, each at most once for the same thing. Each person chooses whether they also arrive by email under My account.
         </p>

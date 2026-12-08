@@ -13,7 +13,7 @@ export function SectionTitle({ icon, children, tone = "blue", className }: { ico
   return (
     <div className={cn("flex items-center gap-2.5", className)}>
       <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", TONES[tone])}>{icon}</span>
-      <h2 className="text-[15px] font-semibold text-ink-900">{children}</h2>
+      <h2 className="text-[0.9375rem] font-semibold text-ink-900">{children}</h2>
     </div>
   );
 }

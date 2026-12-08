@@ -41,7 +41,7 @@ export function QuickBooksPush({
 
   return (
     <section className="space-y-2 rounded-xl border border-ink-100 bg-white p-5 shadow-subtle">
-      <h2 className="text-[15px] font-semibold text-ink-900">QuickBooks</h2>
+      <h2 className="text-[0.9375rem] font-semibold text-ink-900">QuickBooks</h2>
       {qbId ? (
         <p className="text-sm text-ink-700">
           Sent to QuickBooks as journal entry <span className="font-medium text-ink-900">#{qbId}</span>

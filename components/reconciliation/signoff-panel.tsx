@@ -153,7 +153,7 @@ export function SignoffPanel({
   return (
     <section className="space-y-3 rounded-xl border border-ink-100 bg-white p-5 shadow-subtle">
       <div>
-        <h2 className="text-[15px] font-semibold text-ink-900">Sign-off</h2>
+        <h2 className="text-[0.9375rem] font-semibold text-ink-900">Sign-off</h2>
         <p className="mt-0.5 text-xs text-ink-500">Your organization requires a second person to review and approve a reconciliation before it is finalized.</p>
       </div>
       {body}

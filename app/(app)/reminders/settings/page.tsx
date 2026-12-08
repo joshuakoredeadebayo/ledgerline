@@ -11,7 +11,7 @@ export default async function ReminderSettingsPage() {
   const { data } = await supabase.from("reminder_settings").select("*").eq("organization_id", membership.organizationId).maybeSingle();
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="max-w-3xl space-y-6">
       <PageHeader title="Reminders" description="Choose which reminders your organization sends." />
       <ReminderTabs />
       <ReminderSettingsForm

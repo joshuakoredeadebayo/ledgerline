@@ -49,7 +49,7 @@ export default async function OrganizationSettingsPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="w-full space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-ink-900">Organization</h1>
         <p className="mt-1 text-sm text-ink-500">The company workspace everyone on your team signs in to.</p>
@@ -61,7 +61,7 @@ export default async function OrganizationSettingsPage() {
 
       {showHealth && (
         <section className="rounded-xl border border-ink-100 bg-white p-5 shadow-subtle">
-          <h2 className="text-[15px] font-semibold text-ink-900">Automatic daily job</h2>
+          <h2 className="text-[0.9375rem] font-semibold text-ink-900">Automatic daily job</h2>
           <p className="mb-3 mt-0.5 text-xs text-ink-500">Prepares recurring entries and (soon) raises reminders every morning, without anyone pressing a button.</p>
           {!cronConfigured ? (
             <p className="text-sm text-ink-800">
@@ -83,7 +83,7 @@ export default async function OrganizationSettingsPage() {
 
       {showHealth && (
         <section className="rounded-xl border border-ink-100 bg-white p-5 shadow-subtle">
-          <h2 className="text-[15px] font-semibold text-ink-900">Database updates</h2>
+          <h2 className="text-[0.9375rem] font-semibold text-ink-900">Database updates</h2>
           <p className="mb-3 mt-0.5 text-xs text-ink-500">
             Ledgerline&apos;s database is updated with numbered SQL files, run once each in the Supabase SQL editor. This shows which have been run.
           </p>
@@ -108,12 +108,12 @@ export default async function OrganizationSettingsPage() {
       )}
 
       <section className="rounded-xl border border-ink-100 bg-white p-5 shadow-subtle">
-        <h2 className="mb-3 text-[15px] font-semibold text-ink-900">Approvals</h2>
+        <h2 className="mb-3 text-[0.9375rem] font-semibold text-ink-900">Approvals</h2>
         <SignoffPolicyToggle initial={!!org?.require_signoff} canEdit={membership.role === "owner"} />
       </section>
 
       <section className="rounded-xl border border-ink-100 bg-white p-5 shadow-subtle">
-        <h2 className="text-[15px] font-semibold text-ink-900">Details</h2>
+        <h2 className="text-[0.9375rem] font-semibold text-ink-900">Details</h2>
         <dl className="mt-3 divide-y divide-ink-100 text-sm">
           {details.map((d) => (
             <div key={d.label} className="flex items-center justify-between py-2.5">

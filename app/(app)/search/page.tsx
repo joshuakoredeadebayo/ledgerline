@@ -17,7 +17,7 @@ function Group({ title, icon, count, children }: { title: string; icon: React.Re
     <section className="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-subtle">
       <div className="flex items-center gap-2.5 border-b border-ink-100 px-5 py-3">
         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-50 text-accent-600">{icon}</span>
-        <h2 className="text-[15px] font-semibold text-ink-900">{title}</h2>
+        <h2 className="text-[0.9375rem] font-semibold text-ink-900">{title}</h2>
         <span className="text-sm text-ink-500">{count >= LIMIT ? `first ${LIMIT}` : count}</span>
       </div>
       <ul className="divide-y divide-ink-100">{children}</ul>
@@ -46,7 +46,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const hero = <PageHeader title="Search" description={term.length >= 2 ? <>Results for “{term}”.</> : "Type at least two characters in the box at the top, or press / to jump to it."} />;
   if (term.length < 2) {
     return (
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="w-full space-y-6">
         {hero}
         <EmptyState icon={<SearchX className="h-8 w-8" />} title="Search your books" description="Find accounts, entities, transactions, journal entries and recurring entries." />
       </div>
@@ -74,7 +74,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const failed = [entities, accountsByName, entries, transactions].find((x) => x.error)?.error;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="w-full space-y-6">
       {hero}
       {failed && (
         <p role="alert" className="rounded-lg border border-status-exception/20 bg-status-exceptionBg px-4 py-3 text-sm text-status-exception">

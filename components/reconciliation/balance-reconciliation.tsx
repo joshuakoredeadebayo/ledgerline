@@ -103,7 +103,7 @@ export function BalanceReconciliation({
     <section className="space-y-4 rounded-xl border border-ink-100 bg-white p-5 shadow-subtle">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-[15px] font-semibold text-ink-900">Balance reconciliation</h2>
+          <h2 className="text-[0.9375rem] font-semibold text-ink-900">Balance reconciliation</h2>
           <p className="mt-0.5 text-xs text-ink-500">
             Enter the closing balance from the {kind === "card" ? "card" : "bank"} statement and the same date&apos;s balance in your books. Both, adjusted for the
             items still in flight, should come to the same figure.

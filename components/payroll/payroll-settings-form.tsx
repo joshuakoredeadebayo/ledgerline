@@ -60,7 +60,7 @@ export function PayrollSettingsForm({
       <section className="space-y-5 rounded-2xl border border-ink-100 bg-white p-6 shadow-subtle">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-[15px] font-semibold text-ink-900">Income tax bands</h2>
+            <h2 className="text-[0.9375rem] font-semibold text-ink-900">Income tax bands</h2>
             <p className="mt-0.5 max-w-2xl text-xs text-ink-500">
               Tax on a year&apos;s taxable pay. These start at Nigeria&apos;s rules from 2026. Check them with a tax adviser and change them here whenever the law changes; each payroll run keeps the rules it used.
             </p>
@@ -138,7 +138,7 @@ export function PayrollSettingsForm({
       </section>
 
       <section className="space-y-5 rounded-2xl border border-ink-100 bg-white p-6 shadow-subtle">
-        <h2 className="text-[15px] font-semibold text-ink-900">Contributions and reliefs</h2>
+        <h2 className="text-[0.9375rem] font-semibold text-ink-900">Contributions and reliefs</h2>
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           <Num label="Employee pension" suffix="%" value={rules.pensionEmployeePercent} disabled={!canEdit} onChange={(n) => setRule({ pensionEmployeePercent: n })} hint="Of the pensionable items" />
           <Num label="Employer pension" suffix="%" value={rules.pensionEmployerPercent} disabled={!canEdit} onChange={(n) => setRule({ pensionEmployerPercent: n })} hint="Of the pensionable items" />
@@ -154,7 +154,7 @@ export function PayrollSettingsForm({
       <section className="space-y-4 rounded-2xl border border-ink-100 bg-white p-6 shadow-subtle">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-[15px] font-semibold text-ink-900">Accounts payroll posts to</h2>
+            <h2 className="text-[0.9375rem] font-semibold text-ink-900">Accounts payroll posts to</h2>
             <p className="mt-0.5 text-xs text-ink-500">Pay is posted as a journal entry: costs on one side, and what is owed to staff and each authority on the other.</p>
           </div>
           {canEdit && (

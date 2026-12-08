@@ -44,7 +44,7 @@ function Section({ title, count, note, children }: { title: string; count: numbe
   return (
     <section className="print-avoid-break rounded-xl border border-ink-100 bg-white shadow-subtle print:shadow-none">
       <div className="border-b border-ink-100 px-5 py-3">
-        <h2 className="text-[15px] font-semibold text-ink-900">
+        <h2 className="text-[0.9375rem] font-semibold text-ink-900">
           {title} <span className="font-normal text-ink-500">({count})</span>
         </h2>
         {note && <p className="mt-0.5 text-xs text-ink-500">{note}</p>}
@@ -61,7 +61,7 @@ export default async function ReconciliationReportPage({ searchParams }: { searc
 
   if (!can(membership.role, "reports.view")) {
     return (
-      <div className="mx-auto max-w-3xl">
+      <div className="max-w-3xl">
         <EmptyState title="You don't have access to reports" description="Ask an owner if you need it." />
       </div>
     );
@@ -103,7 +103,7 @@ export default async function ReconciliationReportPage({ searchParams }: { searc
   const cur = report?.account.currency ?? "USD";
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="w-full space-y-6">
       <div className="print:hidden">
         <Link href="/reports" className="inline-flex items-center gap-1 text-xs text-ink-500 hover:text-ink-800">
           <ChevronLeft className="h-3.5 w-3.5" />
@@ -204,7 +204,7 @@ export default async function ReconciliationReportPage({ searchParams }: { searc
 
           {report.balanceRec && (
             <section className="print-avoid-break rounded-xl border border-ink-100 bg-white p-5 shadow-subtle print:shadow-none">
-              <h2 className="mb-3 text-[15px] font-semibold text-ink-900">Balance reconciliation</h2>
+              <h2 className="mb-3 text-[0.9375rem] font-semibold text-ink-900">Balance reconciliation</h2>
               <BalanceRecStatement rec={report.balanceRec} currency={cur} />
             </section>
           )}
@@ -303,7 +303,7 @@ export default async function ReconciliationReportPage({ searchParams }: { searc
           </Section>
 
           <section className="print-avoid-break rounded-xl border border-ink-100 bg-white p-5 text-sm shadow-subtle print:shadow-none">
-            <h2 className="text-[15px] font-semibold text-ink-900">Sign-off</h2>
+            <h2 className="text-[0.9375rem] font-semibold text-ink-900">Sign-off</h2>
             <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <dt className="text-xs text-ink-500">Prepared by</dt>

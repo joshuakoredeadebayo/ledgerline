@@ -22,7 +22,7 @@ const NAV: { href: string; label: string; icon: typeof LayoutDashboard; permissi
 
 const itemClass = (active: boolean) =>
   cn(
-    "relative flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-[15px] font-medium transition-colors [@media(max-height:760px)]:py-1.5",
+    "relative flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-[0.9375rem] font-medium transition-colors [@media(max-height:760px)]:py-1.5",
     active
       ? "bg-accent-500 text-white shadow-lg shadow-black/25"
       : "text-white/70 hover:bg-white/[0.07] hover:text-white"

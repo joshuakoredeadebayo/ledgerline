@@ -21,7 +21,7 @@ fs.mkdirSync(out, { recursive: true });
 // ── compile the pure TypeScript modules with the compiler that ships with the project ──
 const sucrase = require(path.join(root, "node_modules/sucrase"));
 const compiled = {};
-for (const f of ["recurring", "recurring-engine", "fetch-all", "vat", "journal-math", "balance-rec", "statement-import", "csv", "cron/maintenance", "search", "reminders", "reminders-engine", "quickbooks/documents", "payroll", "payroll-defaults", "payroll-run", "security/password", "security/redirect", "security/cookies", "security/rate-limit-core", "quickbooks/choose-connection", "quickbooks/errors", "plaid-errors"]) {
+for (const f of ["recurring", "recurring-engine", "fetch-all", "vat", "journal-math", "balance-rec", "statement-import", "csv", "cron/maintenance", "search", "reminders", "reminders-engine", "quickbooks/documents", "payroll", "payroll-defaults", "payroll-run", "security/password", "security/redirect", "security/cookies", "security/rate-limit-core", "quickbooks/choose-connection", "quickbooks/errors", "plaid-errors", "cash-flow"]) {
   const src = fs.readFileSync(path.join(root, "lib", `${f}.ts`), "utf8");
   const file = path.join(out, f.replace(/\//g, "__") + ".js");
   fs.writeFileSync(file, sucrase.transform(src, { transforms: ["typescript", "imports"] }).code);
@@ -540,6 +540,55 @@ test("bank errors: Plaid's reason is explained with its code, and the request (w
   for (const code of ["ITEM_LOGIN_REQUIRED", "SOMETHING_NEW"]) assert.ok(!describePlaidError(make(code)).includes("SECRET"));
   assert.match(describePlaidError({ message: "boom" }), /Could not reach the bank service/);
   assert.match(describePlaidError({ response: { status: 400, data: {} } }), /status 400/);
+});
+
+
+// ═══ The cash flow chart ═══
+test("cash flow chart: weekly points add up to the daily totals, for months of every length", () => {
+  const { bucketDaily } = L("cash-flow");
+  for (const days of [28, 29, 30, 31]) {
+    const daily = Array.from({ length: days }, (_, i) => ({ in: (i % 5) * 100.25, out: (i % 3) * 40.5 }));
+    const weekly = bucketDaily(daily, "week");
+    assert.deepStrictEqual(weekly.map((w) => w.startDay), [1, 8, 15, 22, 29].filter((d) => d <= days));
+    assert.strictEqual(weekly[weekly.length - 1].endDay, days);
+    const sum = (rows, k) => Math.round(rows.reduce((n, r) => n + r[k], 0) * 100);
+    assert.strictEqual(sum(weekly, "in"), sum(daily, "in"));
+    assert.strictEqual(sum(weekly, "out"), sum(daily, "out"));
+    const perDay = bucketDaily(daily, "day");
+    assert.strictEqual(perDay.length, days);
+    assert.deepStrictEqual([perDay[0].startDay, perDay[0].endDay], [1, 1]);
+  }
+});
+test("cash flow chart: the axis rounds up to tidy values", () => {
+  const { niceScale, compactMoney } = L("cash-flow");
+  assert.deepStrictEqual(niceScale(15500), { step: 5000, max: 20000 });
+  assert.deepStrictEqual(niceScale(508.44), { step: 200, max: 800 });
+  assert.ok(niceScale(0).max > 0);
+  for (const v of [1, 7, 99, 1234, 15500, 99999, 2500000]) assert.ok(niceScale(v).max >= v, `${v} must fit under the top of the axis`);
+  assert.strictEqual(compactMoney(20000), "20K");
+  assert.strictEqual(compactMoney(1500), "1.5K");
+  assert.strictEqual(compactMoney(0), "0");
+});
+test("cash flow chart: the smooth curve never swings past its points (it can't dip below zero between quiet days)", () => {
+  const { monotoneSegments, linePath, areaPath } = L("cash-flow");
+  let seed = 77; const rnd = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
+  const bez = (a, b, c, d, t) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * d;
+  const cases = [[100, 100, 10, 100, 100], [200, 200, 200, 200], [200, 50, 200], [0, 100, 0, 100, 0]];
+  for (let k = 0; k < 300; k++) cases.push(Array.from({ length: 2 + Math.floor(rnd() * 9) }, () => (rnd() < 0.4 ? 200 : Math.round(rnd() * 200))));
+  for (const ys of cases) {
+    const segs = monotoneSegments(ys.map((y, i) => ({ x: i * 50, y })));
+    assert.strictEqual(segs.length, ys.length - 1);
+    segs.forEach((s) => {
+      const lo = Math.min(s.p0.y, s.p1.y) - 1e-9, hi = Math.max(s.p0.y, s.p1.y) + 1e-9;
+      for (let i = 0; i <= 100; i++) { const y = bez(s.p0.y, s.c1.y, s.c2.y, s.p1.y, i / 100); assert.ok(y >= lo && y <= hi, `curve overshoots: ${JSON.stringify(ys)}`); }
+      assert.ok(s.c1.x >= s.p0.x && s.c2.x <= s.p1.x, "the curve must not double back");
+    });
+  }
+  assert.strictEqual(monotoneSegments([{ x: 0, y: 1 }]).length, 0);
+  assert.strictEqual(linePath([]), "");
+  const segs = monotoneSegments([{ x: 0, y: 10 }, { x: 50, y: 5 }, { x: 100, y: 8 }]);
+  assert.match(linePath(segs), /^M0,10 C/);
+  assert.match(areaPath(segs, 200), /L100,200 L0,200 Z$/);
 });
 
 // ═══ The daily job at scale ═══
