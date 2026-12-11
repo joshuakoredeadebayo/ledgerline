@@ -85,24 +85,25 @@ export interface NotificationPrefs {
   emailReviews: boolean;
   emailMentions: boolean;
   emailReminders: boolean;
+  emailSystem: boolean;
 }
 
 export async function saveNotificationPreferences(prefs: NotificationPrefs): Promise<{ error?: string }> {
   const membership = await getCurrentMembership();
   if (!membership) return { error: "Not signed in." };
   const supabase = (await createClient()) as any;
-  const { error } = await supabase.from("notification_preferences").upsert(
-    {
-      user_id: membership.userId,
-      email_assignments: !!prefs.emailAssignments,
-      email_reviews: !!prefs.emailReviews,
-      email_mentions: !!prefs.emailMentions,
-      email_reminders: !!prefs.emailReminders,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id" }
-  );
-  if (error) return { error: error.message };
+  const base = {
+    user_id: membership.userId,
+    email_assignments: !!prefs.emailAssignments,
+    email_reviews: !!prefs.emailReviews,
+    email_mentions: !!prefs.emailMentions,
+    email_reminders: !!prefs.emailReminders,
+    updated_at: new Date().toISOString(),
+  };
+  let { error } = await supabase.from("notification_preferences").upsert({ ...base, email_system: !!prefs.emailSystem }, { onConflict: "user_id" });
+  // If the newest column hasn't been added to the database yet (0025), save the others rather than failing.
+  if (error && /email_system/.test(error.message ?? "")) ({ error } = await supabase.from("notification_preferences").upsert(base, { onConflict: "user_id" }));
+  if (error) return { error: "Your preferences couldn't be saved. Please try again." };
   revalidatePath("/settings/account");
   return {};
 }

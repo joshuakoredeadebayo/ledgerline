@@ -43,7 +43,9 @@ as $$
         exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'payroll_runs')
         and exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'employees')),
       ('0023', 'Security hardening',
-        exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'rate_limits'))
+        exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'rate_limits')),
+      ('0025', 'Reliable email',
+        exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'email_outbox'))
   )
   select migration, description, applied from checks order by migration;
 $$;

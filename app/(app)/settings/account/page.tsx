@@ -18,6 +18,7 @@ export default async function MyAccountPage() {
     emailReviews: prefRow?.email_reviews ?? true,
     emailMentions: prefRow?.email_mentions ?? true,
     emailReminders: prefRow?.email_reminders ?? true,
+    emailSystem: prefRow?.email_system ?? true,
   };
 
   const rows = [

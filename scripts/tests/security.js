@@ -118,6 +118,7 @@ test("forms: actions that change data also check the caller's role", () => {
 const ROUTES_CHECKED_ELSEWHERE = {
   "app/api/cron/daily/route.ts": /CRON_SECRET/,
   "app/api/webhooks/quickbooks/callback/route.ts": /state/,
+  "app/api/webhooks/resend/route.ts": /verifySvixSignature/,
 };
 test("API routes: every route checks who is calling (or checks its own secret)", () => {
   const offenders = [];
@@ -165,6 +166,7 @@ test("SQL injection: raw filter strings only ever contain values the server comp
     { file: "lib/actions/payroll.ts", vars: ["monthStart"], why: "month is validated against YYYY-MM first" },
     { file: "lib/quickbooks/documents.ts", vars: ["staleBefore"], why: "an ISO date computed on the server" },
     { file: "lib/audit-log.ts", vars: ["p"], why: "p comes from a fixed list of audit categories" },
+    { file: "lib/email-outbox.ts", vars: ["now", "stale"], why: "ISO timestamps computed on the server from the clock" },
   ];
   const found = [];
   for (const f of SRC) {
@@ -249,6 +251,24 @@ test("debug: no leftover debug notes or console.log in the app", () => {
 test("debug: error details from the auth service are not shown to people", () => {
   const s = read("lib/actions/auth.ts");
   assert.ok(!/error:\s*error\.message/.test(s) && !/:\s*error\.message,?\s*\n/.test(s.replace(/console\.error[^\n]*/g, "")), "auth.ts must not return raw error.message to the page");
+});
+
+// ── Email ──────────────────────────────────────────────────────────────────────
+test("email: the delivery webhook refuses requests it can't verify, and without a secret it refuses everything", () => {
+  const s = read("app/api/webhooks/resend/route.ts");
+  assert.ok(/RESEND_WEBHOOK_SECRET/.test(s) && /503/.test(s), "must refuse when no signing secret is configured");
+  assert.ok(s.indexOf("verifySvixSignature(") < s.indexOf("JSON.parse("), "the signature must be checked BEFORE the body is read as data");
+});
+test("email: everything goes through the outbox (saved, retried, tracked); nothing sends mail directly except the outbox", () => {
+  const direct = SRC.filter((f) => f !== "lib/email-outbox.ts" && f !== "lib/email.ts" && /\bsendEmail\s*\(/.test(stripComments(read(f))));
+  assert.deepStrictEqual(direct, [], "call queueEmails + deliverOutbox instead of sendEmail");
+  assert.ok(!/RESEND_API_KEY/.test(SRC.filter((f) => /^\s*["']use client["']/.test(read(f))).map(read).join("\n")), "the email key must never reach the browser");
+});
+test("email: the outbox is closed to users (only the server writes it) and its rows are visible only to owners and admins", () => {
+  const sql = read("supabase/migrations/0025_email.sql").replace(/--[^\n]*/g, "");
+  assert.ok(/alter table email_outbox enable row level security/i.test(sql));
+  assert.ok(/revoke insert, update, delete on email_outbox from authenticated/i.test(sql));
+  assert.ok(/current_role_in_org\(organization_id\) = any \(array\['owner', 'admin'\]\)/.test(sql));
 });
 
 // ── Uploads ────────────────────────────────────────────────────────────────────

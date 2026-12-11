@@ -7,6 +7,11 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { checkPassword } from "@/lib/security/password";
 import { clientIp, rateLimit } from "@/lib/security/rate-limit";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { queueEmails, scheduleDelivery } from "@/lib/email-outbox";
+import { welcomeEmail } from "@/lib/email-templates";
+import { getSiteUrl } from "@/lib/site-url";
+import { ROLE_LABELS, type Role } from "@/lib/permissions";
 import { tooManyMessage } from "@/lib/security/rate-limit-core";
 
 const emailField = z.string().trim().max(254, "That email address is too long.").email("Enter a valid email address.");
@@ -84,7 +89,7 @@ export async function signup(_prev: ActionState, formData: FormData): Promise<Ac
     // database trigger attaches the new user to that organization; here we
     // only make sure the link is still valid and the email is the one invited.
     const { data: found } = await (supabase as any).rpc("lookup_invitation", { p_token: inviteToken });
-    const invitation = (found ?? [])[0] as { invited_email: string } | undefined;
+    const invitation = (found ?? [])[0] as { invited_email: string; invited_role?: string; organization_name?: string } | undefined;
     if (!invitation) {
       return { error: "This invitation is invalid, already used, or has expired. Ask for a new link." };
     }
@@ -105,6 +110,19 @@ export async function signup(_prev: ActionState, formData: FormData): Promise<Ac
             ? "An account with that email already exists. Ledgerline doesn't support one account in two organizations yet."
             : friendlyAuthError(error),
       };
+    }
+
+    // Welcome the new member by email (saved first, so it is retried if sending fails).
+    try {
+      const welcome = welcomeEmail({
+        organizationName: invitation.organization_name ?? "your team",
+        roleLabel: ROLE_LABELS[(invitation.invited_role as Role) ?? "accountant"] ?? "a member",
+        link: `${await getSiteUrl()}/login`,
+      });
+      const admin = createAdminClient() as any;
+      scheduleDelivery(admin, await queueEmails(admin, [{ organizationId: null, kind: "welcome", toEmail: parsed.data.email, ...welcome, dedupeKey: `welcome:${inviteToken.slice(0, 16)}` }]));
+    } catch (err) {
+      console.error("[signup] could not queue the welcome email:", err instanceof Error ? err.message : "unknown error");
     }
     redirect("/dashboard");
   }

@@ -7,7 +7,8 @@ const ROWS: { key: keyof NotificationPrefs; label: string; hint: string }[] = [
   { key: "emailAssignments", label: "Assignments", hint: "When an exception or close task is assigned to you." },
   { key: "emailReviews", label: "Reviews", hint: "When your review is requested, or your work is approved or sent back." },
   { key: "emailMentions", label: "Mentions", hint: "When someone @mentions you in a comment." },
-  { key: "emailReminders", label: "Reminders", hint: "Upcoming deadlines such as VAT returns and period closes." },
+  { key: "emailReminders", label: "Reminders", hint: "Overdue invoices, bills due, budget limits and VAT returns." },
+  { key: "emailSystem", label: "System messages", hint: "Recurring entries ready to review, and entries that couldn't be prepared." },
 ];
 
 /** Notifications always appear in the app; these switches control which also arrive by email. */

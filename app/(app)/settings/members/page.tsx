@@ -29,6 +29,21 @@ const ROLE_STYLE: Record<Role, string> = {
 const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—";
 
+/** What happened to the invitation's email, in a few words. */
+function InviteEmailStatus({ info }: { info?: { status: string; error: string | null } }) {
+  if (!info) return null;
+  const text: Record<string, [string, string]> = {
+    pending: ["Email waiting to be sent", "text-ink-500"],
+    sending: ["Email being sent", "text-ink-500"],
+    sent: ["Email sent", "text-ink-500"],
+    delivered: ["Email delivered", "text-status-matched"],
+    failed: [`Email couldn't be sent${info.error ? `: ${info.error}` : ""}. Copy the link instead, or press Resend`, "text-status-exception"],
+    bounced: [`Email bounced${info.error ? `: ${info.error}` : ""}. Check the address`, "text-status-exception"],
+  };
+  const [label, tone] = text[info.status] ?? [info.status, "text-ink-500"];
+  return <p className={`mt-0.5 text-xs ${tone}`}>{label}</p>;
+}
+
 export default async function MembersPage() {
   const membership = await getCurrentMembership();
   if (!membership) return null;
@@ -52,6 +67,18 @@ export default async function MembersPage() {
       .gt("expires_at", new Date().toISOString())
       .order("created_at", { ascending: false });
     invitations = data ?? [];
+  }
+
+  // What happened to each invitation's email (if the email outbox exists yet).
+  const inviteEmail = new Map<string, { status: string; error: string | null }>();
+  if (invitations.length > 0) {
+    const { data: sent } = await supabase
+      .from("email_outbox")
+      .select("ref_id, status, last_error")
+      .in("ref_id", invitations.map((i) => i.id))
+      .eq("kind", "invitation")
+      .order("created_at", { ascending: false });
+    for (const r of (sent ?? []) as { ref_id: string; status: string; last_error: string | null }[]) if (!inviteEmail.has(r.ref_id)) inviteEmail.set(r.ref_id, { status: r.status, error: r.last_error });
   }
 
   const siteUrl = await getSiteUrl();
@@ -136,6 +163,7 @@ export default async function MembersPage() {
                   <p className="text-xs text-ink-500">
                     {ROLE_LABELS[inv.role]} · expires {fmtDate(inv.expires_at)}
                   </p>
+                  <InviteEmailStatus info={inviteEmail.get(inv.id)} />
                 </div>
                 <div className="flex items-center gap-2">
                   {isEmailConfigured() && <ResendInvitationButton invitationId={inv.id} />}

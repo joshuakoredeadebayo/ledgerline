@@ -4,6 +4,7 @@ import { runDueTemplates } from "@/lib/recurring-engine";
 import { pruneOldRows } from "@/lib/cron/maintenance";
 import { syncAllDocuments } from "@/lib/quickbooks/documents";
 import { runReminders } from "@/lib/reminders-engine";
+import { deliverOutbox } from "@/lib/email-outbox";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -66,7 +67,16 @@ export async function GET(request: Request) {
   }
 
   try {
-    const pruned = await pruneOldRows(admin, started + 54_000);
+    // Send everything still waiting (new emails, and ones due for another try after a failure).
+    const mail = await deliverOutbox(admin, { limit: 200, deadlineAt: started + 52_000 });
+    summary.email = mail;
+    if (mail.sent + mail.failed > 0) notes.push(`Email: ${mail.sent} sent${mail.failed ? `, ${mail.failed} failed${mail.willRetry ? ` (${mail.willRetry} will be retried)` : ""}` : ""}.`);
+  } catch (err) {
+    notes.push(`Email failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  try {
+    const pruned = await pruneOldRows(admin, started + 56_000);
     summary.pruned = pruned;
     if (pruned.notifications + pruned.jobRuns > 0) notes.push(`Cleaned up ${pruned.notifications} old notifications.`);
   } catch (err) {

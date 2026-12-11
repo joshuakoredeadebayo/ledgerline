@@ -21,7 +21,7 @@ fs.mkdirSync(out, { recursive: true });
 // ── compile the pure TypeScript modules with the compiler that ships with the project ──
 const sucrase = require(path.join(root, "node_modules/sucrase"));
 const compiled = {};
-for (const f of ["recurring", "recurring-engine", "fetch-all", "vat", "journal-math", "balance-rec", "statement-import", "csv", "cron/maintenance", "search", "reminders", "reminders-engine", "quickbooks/documents", "payroll", "payroll-defaults", "payroll-run", "security/password", "security/redirect", "security/cookies", "security/rate-limit-core", "quickbooks/choose-connection", "quickbooks/errors", "plaid-errors", "cash-flow"]) {
+for (const f of ["recurring", "recurring-engine", "fetch-all", "vat", "journal-math", "balance-rec", "statement-import", "csv", "cron/maintenance", "search", "reminders", "reminders-engine", "quickbooks/documents", "payroll", "payroll-defaults", "payroll-run", "security/password", "security/redirect", "security/cookies", "security/rate-limit-core", "quickbooks/choose-connection", "quickbooks/errors", "plaid-errors", "cash-flow", "email", "email-webhook", "email-templates", "email-outbox", "notifications"]) {
   const src = fs.readFileSync(path.join(root, "lib", `${f}.ts`), "utf8");
   const file = path.join(out, f.replace(/\//g, "__") + ".js");
   fs.writeFileSync(file, sucrase.transform(src, { transforms: ["typescript", "imports"] }).code);
@@ -40,6 +40,16 @@ fs.writeFileSync(stubNotify, `module.exports={
 };`);
 const stubUtils = path.join(out, "utils-stub.js");
 fs.writeFileSync(stubUtils, "module.exports={formatCurrency:(n,c)=>new Intl.NumberFormat('en-US',{style:'currency',currency:c}).format(n)}");
+const stubEmpty = path.join(out, "empty-stub.js");
+fs.writeFileSync(stubEmpty, "module.exports={}");
+const stubNextServer = path.join(out, "next-server-stub.js");
+fs.writeFileSync(stubNextServer, "module.exports={after:(f)=>{try{f()}catch(e){}}}");
+const stubOutbox = path.join(out, "outbox-stub.js");
+fs.writeFileSync(stubOutbox, "module.exports={queueEmails:async(a,r)=>global.__outbox.queue(a,r),scheduleDelivery:(a,i)=>global.__outbox.schedule(a,i)}");
+const stubAdminModule = path.join(out, "admin-stub.js");
+fs.writeFileSync(stubAdminModule, "module.exports={createAdminClient:()=>({tag:'admin'})}");
+const stubSiteUrl = path.join(out, "site-url-stub.js");
+fs.writeFileSync(stubSiteUrl, "module.exports={getSiteUrl:async()=>'https://app.test'}");
 const stubQb = path.join(out, "qb-client-stub.js");
 fs.writeFileSync(stubQb, "module.exports={getValidAccessToken:async()=>'t',queryQuickBooks:async()=>[]}");
 global.__notes = notes;
@@ -50,6 +60,13 @@ Module._resolveFilename = function (request, ...rest) {
   if (request === "@/lib/notifications") return stubNotify;
   if (request === "@/lib/utils") return stubUtils;
   if (request === "@/lib/quickbooks/client") return stubQb;
+  if (request === "server-only") return stubEmpty;
+  if (request === "next/server") return stubNextServer;
+  if (request === "@/lib/email") return compiled["email"];
+  if (request === "@/lib/email-templates") return compiled["email-templates"];
+  if (request === "@/lib/email-outbox") return stubOutbox;
+  if (request === "@/lib/supabase/admin") return stubAdminModule;
+  if (request === "@/lib/site-url") return stubSiteUrl;
   if (request === "@/lib/reminders") return compiled["reminders"];
   return original.call(this, request, ...rest);
 };
@@ -589,6 +606,250 @@ test("cash flow chart: the smooth curve never swings past its points (it can't d
   const segs = monotoneSegments([{ x: 0, y: 10 }, { x: 50, y: 5 }, { x: 100, y: 8 }]);
   assert.match(linePath(segs), /^M0,10 C/);
   assert.match(areaPath(segs, 200), /L100,200 L0,200 Z$/);
+});
+
+
+// ═══ Email ═══
+const { createHmac } = require("crypto");
+const withEnv = async (vars, fn) => {
+  const saved = {};
+  for (const k of Object.keys(vars)) { saved[k] = process.env[k]; if (vars[k] === undefined) delete process.env[k]; else process.env[k] = vars[k]; }
+  try { return await fn(); } finally { for (const k of Object.keys(saved)) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; } }
+};
+
+test("email: setup is detected, and test mode (Resend's shared address) is flagged", () => {
+  const { emailConfig } = L("email");
+  assert.strictEqual(emailConfig({}).configured, false);
+  const testMode = emailConfig({ RESEND_API_KEY: "k" });
+  assert.deepStrictEqual([testMode.configured, testMode.sandbox, /onboarding@resend\.dev/.test(testMode.from)], [true, true, true]);
+  assert.strictEqual(emailConfig({ RESEND_API_KEY: "k", EMAIL_FROM: "Ledgerline <notifications@acme.com>" }).sandbox, false);
+  assert.strictEqual(emailConfig({ RESEND_API_KEY: "k", EMAIL_FROM: "X <a@resend.dev>" }).sandbox, true);
+  assert.strictEqual(emailConfig({ RESEND_API_KEY: "k", EMAIL_FROM: "A <a@acme.com>", EMAIL_REPLY_TO: "help@acme.com" }).replyTo, "help@acme.com");
+});
+test("email: a send is built correctly, and every kind of failure says whether trying again could help", async () => {
+  const { sendEmail } = L("email");
+  const env = { RESEND_API_KEY: "key_123", EMAIL_FROM: "Ledgerline <n@acme.com>", EMAIL_REPLY_TO: "help@acme.com" };
+  const respond = (status, body) => async () => ({ ok: status < 300, status, json: async () => body });
+  let seen;
+  const ok = await sendEmail({ to: "a@b.com", subject: "Hi", html: "<p>Hi</p>", text: "Hi", idempotencyKey: "row-1" }, { env, fetch: async (url, init) => { seen = { url, init }; return { ok: true, status: 200, json: async () => ({ id: "re_1" }) }; } });
+  assert.deepStrictEqual(ok, { ok: true, id: "re_1" });
+  assert.strictEqual(seen.url, "https://api.resend.com/emails");
+  assert.strictEqual(seen.init.headers.Authorization, "Bearer key_123");
+  assert.strictEqual(seen.init.headers["Idempotency-Key"], "row-1");
+  const sent = JSON.parse(seen.init.body);
+  assert.deepStrictEqual([sent.from, sent.to, sent.subject, sent.reply_to], ["Ledgerline <n@acme.com>", ["a@b.com"], "Hi", "help@acme.com"]);
+  const input = { to: "a@b.com", subject: "s", html: "h", text: "t" };
+  const fail = (status, body) => sendEmail(input, { env, fetch: respond(status, body) });
+  assert.strictEqual((await fail(429, { message: "Too many" })).retryable, true);
+  assert.strictEqual((await fail(503, {})).retryable, true);
+  const bad = await fail(422, { message: "Invalid `to` field" });
+  assert.deepStrictEqual([bad.ok, bad.retryable], [false, false]);
+  assert.match(bad.error, /isn't valid/);
+  const testMode = await fail(403, { message: "You can only send testing emails to your own email address (owner@x.com)." });
+  assert.match(testMode.error, /test mode/i);
+  assert.match((await fail(403, { message: "The acme.com domain is not verified." })).error, /domain isn't verified/);
+  assert.match((await fail(401, { message: "API key is invalid" })).error, /RESEND_API_KEY/);
+  const offline = await sendEmail(input, { env, fetch: async () => { throw new Error("ENOTFOUND"); } });
+  assert.deepStrictEqual([offline.ok, offline.retryable], [false, true]);
+  const slow = await sendEmail(input, { env, fetch: async () => { const e = new Error("aborted"); e.name = "AbortError"; throw e; } });
+  assert.match(slow.error, /too long/);
+  const notSetUp = await sendEmail(input, { env: {} });
+  assert.deepStrictEqual([notSetUp.ok, notSetUp.retryable], [false, true]);
+});
+test("email: webhook signatures are verified, so nobody can post fake delivery or bounce events", () => {
+  const { verifySvixSignature, parseEmailEvent } = L("email-webhook");
+  const secret = "whsec_" + Buffer.from("a-very-secret-signing-key").toString("base64");
+  const body = JSON.stringify({ type: "email.delivered", data: { email_id: "re_1" } });
+  const now = 1_800_000_000_000;
+  const ts = String(Math.floor(now / 1000));
+  const sign = (id, t, b, sec = secret) => "v1," + createHmac("sha256", Buffer.from(sec.slice(6), "base64")).update(`${id}.${t}.${b}`).digest("base64");
+  const base = { secret, id: "msg_1", timestamp: ts, body, now };
+  assert.strictEqual(verifySvixSignature({ ...base, signature: sign("msg_1", ts, body) }), true);
+  assert.strictEqual(verifySvixSignature({ ...base, signature: "v1,AAAA " + sign("msg_1", ts, body) }), true, "one good signature among several");
+  assert.strictEqual(verifySvixSignature({ ...base, body: body.replace("delivered", "bounced"), signature: sign("msg_1", ts, body) }), false, "tampered body");
+  assert.strictEqual(verifySvixSignature({ ...base, signature: sign("msg_1", ts, body, "whsec_" + Buffer.from("other-key").toString("base64")) }), false, "wrong secret");
+  const old = String(Math.floor(now / 1000) - 3600);
+  assert.strictEqual(verifySvixSignature({ ...base, timestamp: old, signature: sign("msg_1", old, body) }), false, "replayed old message");
+  assert.strictEqual(verifySvixSignature({ ...base, signature: null }), false);
+  assert.strictEqual(verifySvixSignature({ ...base, id: null, signature: sign("msg_1", ts, body) }), false);
+  assert.strictEqual(verifySvixSignature({ ...base, secret: "", signature: sign("msg_1", ts, body) }), false);
+  assert.strictEqual(verifySvixSignature({ ...base, signature: sign("msg_1", ts, body).replace("v1,", "v2,") }), false);
+  assert.deepStrictEqual(parseEmailEvent({ type: "email.delivered", data: { email_id: "re_1" } }), { status: "delivered", providerId: "re_1", detail: null });
+  assert.strictEqual(parseEmailEvent({ type: "email.bounced", data: { email_id: "re_2", bounce: { message: "Mailbox full" } } }).detail, "Mailbox full");
+  assert.strictEqual(parseEmailEvent({ type: "email.complained", data: { email_id: "re_3" } }).status, "bounced");
+  assert.strictEqual(parseEmailEvent({ type: "email.opened", data: { email_id: "re_4" } }), null);
+  assert.strictEqual(parseEmailEvent({ type: "email.delivered" }), null);
+  assert.strictEqual(parseEmailEvent(null), null);
+});
+test("email: the member and system emails escape what people typed and carry a working link", () => {
+  const { welcomeEmail, memberRoleChangedEmail, memberRemovedEmail, testEmail } = L("email-templates");
+  const evil = '<script>alert(1)</script> & "Co"';
+  for (const m of [welcomeEmail({ organizationName: evil, roleLabel: "Controller", link: "https://app.test/login" }), memberRoleChangedEmail({ organizationName: evil, roleLabel: "Auditor", changedBy: evil, link: "https://app.test/dashboard" }), memberRemovedEmail({ organizationName: evil, removedBy: evil }), testEmail({ organizationName: evil, sandbox: true, link: "https://app.test/x" })]) {
+    assert.ok(!m.html.includes("<script>"), "raw script tag in an email");
+    assert.ok(m.html.includes("&lt;script&gt;"));
+    assert.ok(m.subject.length > 5 && m.text.length > 20);
+  }
+  assert.match(welcomeEmail({ organizationName: "Acme", roleLabel: "Accountant", link: "https://app.test/login" }).html, /href="https:\/\/app\.test\/login"/);
+  assert.ok(!/href=/.test(memberRemovedEmail({ organizationName: "Acme", removedBy: "x@y.com" }).html), "a removed person gets no sign-in button");
+  assert.match(testEmail({ organizationName: "Acme", sandbox: true, link: "https://app.test" }).text, /test mode/);
+});
+
+function fakeOutboxDb(seedRows = []) {
+  const rows = seedRows.map((r, i) => ({ id: "r" + i, status: "pending", attempts: 0, next_attempt_at: "2026-12-01T00:00:00.000Z", locked_at: null, provider_id: null, last_error: null, dedupe_key: null, to_email: "a@b.com", subject: "s", html: "h", text_body: "t", ...r }));
+  let n = rows.length;
+  const orMatch = (str, row) => {
+    const m = str.match(/^and\(status\.in\.\(([^)]*)\),next_attempt_at\.lte\.([^)]*)\),and\(status\.eq\.sending,locked_at\.lt\.([^)]*)\)$/);
+    if (!m) throw new Error("unexpected filter string: " + str);
+    const [, list, lte, lt] = m;
+    return (list.split(",").includes(row.status) && row.next_attempt_at !== null && row.next_attempt_at <= lte) || (row.status === "sending" && row.locked_at !== null && row.locked_at < lt);
+  };
+  const db = { rows, from(table) {
+    assert.strictEqual(table, "email_outbox");
+    const st = { op: "select", filters: [], payload: null, opts: null, lim: 1e9, orderKey: null, sel: false };
+    const run = () => {
+      const hit = rows.filter((r) => st.filters.every((f) => f(r)));
+      if (st.op === "upsert") {
+        const made = [];
+        for (const p of st.payload) {
+          if (p.dedupe_key && rows.some((r) => r.dedupe_key === p.dedupe_key)) continue;
+          const row = { id: "n" + n++, status: "pending", attempts: 0, next_attempt_at: new Date().toISOString(), locked_at: null, provider_id: null, last_error: null, ...p, text_body: p.text_body };
+          rows.push(row); made.push(row);
+        }
+        return { data: made.map((r) => ({ id: r.id })), error: null };
+      }
+      if (st.op === "update") { hit.forEach((r) => Object.assign(r, st.payload)); return { data: hit.map((r) => ({ id: r.id })), error: null }; }
+      const sorted = st.orderKey ? [...hit].sort((a, b) => String(a[st.orderKey]).localeCompare(String(b[st.orderKey]))) : hit;
+      return { data: sorted.slice(0, st.lim).map((r) => ({ ...r })), error: null };
+    };
+    const b = {
+      select() { st.sel = true; return b; }, upsert(p, o) { st.op = "upsert"; st.payload = p; st.opts = o; return b; }, update(p) { st.op = "update"; st.payload = p; return b; },
+      lt(k, v) { st.filters.push((r) => r[k] < v); return b; }, eq(k, v) { st.filters.push((r) => r[k] === v); return b; }, in(k, v) { st.filters.push((r) => v.includes(r[k])); return b; },
+      or(str) { st.filters.push((r) => orMatch(str, r)); return b; }, order(k) { st.orderKey = k; return b; }, limit(x) { st.lim = x; return b; },
+      then(res, rej) { Promise.resolve().then(() => { try { res(run()); } catch (e) { rej && rej(e); } }); },
+    };
+    return b;
+  } };
+  return db;
+}
+
+test("email outbox: the same email is never queued twice, and every queued email can be tracked", async () => {
+  const { queueEmails } = L("email-outbox");
+  const db = fakeOutboxDb();
+  const mk = (key) => ({ organizationId: "O", kind: "invitation", refId: "inv1", toEmail: "New@Person.com", subject: "s", html: "h", text: "t", dedupeKey: key });
+  assert.strictEqual((await queueEmails(db, [mk("invite:1:1")])).length, 1);
+  assert.strictEqual((await queueEmails(db, [mk("invite:1:1")])).length, 0, "same key is ignored");
+  assert.strictEqual((await queueEmails(db, [mk(null), mk(null)])).length, 2, "emails with no key are all kept");
+  assert.strictEqual(db.rows[0].to_email, "new@person.com");
+  assert.deepStrictEqual(await queueEmails(db, []), []);
+});
+test("email outbox: failures are retried on a schedule (5 min, 30 min, 2 h, 6 h, 24 h), then stop, and a rejected address is not retried", async () => {
+  const { deliverOutbox } = L("email-outbox");
+  const db = fakeOutboxDb([{ to_email: "a@b.com" }]);
+  let t = Date.parse("2026-12-10T10:00:00Z");
+  const calls = [];
+  let mode = "busy";
+  const send = async (m) => { calls.push(m.idempotencyKey); return mode === "busy" ? { ok: false, retryable: true, error: "busy" } : mode === "ok" ? { ok: true, id: "re_9" } : { ok: false, retryable: false, error: "bad address" }; };
+  const deps = { send, now: () => t, configured: true };
+  const waits = [5, 30, 120, 360, 1440];
+  for (let i = 0; i < 4; i++) {
+    const r = await deliverOutbox(db, {}, deps);
+    assert.strictEqual(r.willRetry, 1, `attempt ${i + 1} will be retried`);
+    assert.strictEqual(db.rows[0].attempts, i + 1);
+    assert.strictEqual(Date.parse(db.rows[0].next_attempt_at) - t, waits[i] * 60_000);
+    assert.strictEqual((await deliverOutbox(db, {}, deps)).sent + (await deliverOutbox(db, {}, deps)).failed, 0, "nothing is due before its time");
+    t += waits[i] * 60_000 + 1000;
+  }
+  mode = "ok";
+  const final = await deliverOutbox(db, {}, deps);
+  assert.deepStrictEqual([final.sent, db.rows[0].status, db.rows[0].provider_id, db.rows[0].attempts, db.rows[0].next_attempt_at], [1, "sent", "re_9", 5, null]);
+  assert.ok(calls.every((c) => c === "r0"), "the same idempotency key every time, so the provider never sends two");
+
+  // gives up after five tries
+  const db2 = fakeOutboxDb([{}]);
+  mode = "busy";
+  let t2 = Date.parse("2026-12-10T10:00:00Z");
+  for (let i = 0; i < 6; i++) { await deliverOutbox(db2, {}, { send, now: () => t2, configured: true }); t2 += 25 * 3600_000; }
+  assert.deepStrictEqual([db2.rows[0].status, db2.rows[0].attempts, db2.rows[0].next_attempt_at], ["failed", 5, null]);
+
+  // a rejected address is not retried
+  const db3 = fakeOutboxDb([{}]);
+  mode = "rejected";
+  const r3 = await deliverOutbox(db3, {}, { send, now: () => t, configured: true });
+  assert.deepStrictEqual([r3.failed, r3.willRetry, db3.rows[0].next_attempt_at, db3.rows[0].last_error], [1, 0, null, "bad address"]);
+  assert.strictEqual((await deliverOutbox(db3, {}, { send, now: () => t + 9e9, configured: true })).failed, 0);
+});
+test("email outbox: when email isn't set up nothing is attempted and everything keeps waiting", async () => {
+  const { deliverOutbox } = L("email-outbox");
+  const db = fakeOutboxDb([{}, {}]);
+  let sends = 0;
+  const r = await deliverOutbox(db, {}, { configured: false, send: async () => { sends++; return { ok: true, id: "x" }; } });
+  assert.deepStrictEqual([r.notConfigured, sends, db.rows.map((x) => x.status)], [true, 0, ["pending", "pending"]]);
+  const r2 = await deliverOutbox(db, {}, { configured: true, send: async () => { sends++; return { ok: true, id: "x" }; } });
+  assert.deepStrictEqual([r2.sent, sends, db.rows.map((x) => x.status)], [2, 2, ["sent", "sent"]]);
+});
+test("email outbox: two senders running at once never send the same email twice, and stuck emails are recovered", async () => {
+  const { deliverOutbox } = L("email-outbox");
+  const db = fakeOutboxDb(Array.from({ length: 40 }, () => ({})));
+  const sent = [];
+  const send = async (m) => { await new Promise((r) => setTimeout(r, 1)); sent.push(m.idempotencyKey); return { ok: true, id: "p" + sent.length }; };
+  const deps = { send, configured: true };
+  const [a, b] = await Promise.all([deliverOutbox(db, { limit: 100 }, deps), deliverOutbox(db, { limit: 100 }, deps)]);
+  assert.strictEqual(sent.length, 40, "each email sent exactly once");
+  assert.strictEqual(new Set(sent).size, 40);
+  assert.strictEqual(a.sent + b.sent, 40);
+
+  const now = Date.parse("2026-12-10T10:00:00Z");
+  const db2 = fakeOutboxDb([{ status: "sending", locked_at: new Date(now - 15 * 60_000).toISOString() }, { status: "sending", locked_at: new Date(now - 2 * 60_000).toISOString() }]);
+  const r = await deliverOutbox(db2, {}, { send: async () => ({ ok: true, id: "z" }), now: () => now, configured: true });
+  assert.deepStrictEqual([r.sent, db2.rows[0].status, db2.rows[1].status], [1, "sent", "sending"], "only the stuck one is recovered");
+  const r2 = await deliverOutbox(db2, {}, { send: async () => ({ ok: true, id: "z" }), now: () => now, configured: true, });
+  assert.strictEqual(r2.sent, 0);
+});
+test("email outbox: sending by id only touches the named, unsent emails, and a deadline stops new sends", async () => {
+  const { deliverOutbox } = L("email-outbox");
+  const db = fakeOutboxDb([{ status: "pending" }, { status: "sent" }, { status: "bounced" }, { status: "failed", next_attempt_at: null }, { status: "pending" }]);
+  const r = await deliverOutbox(db, { ids: ["r0", "r1", "r2", "r3"] }, { send: async () => ({ ok: true, id: "q" }), configured: true });
+  assert.deepStrictEqual([r.sent, db.rows.map((x) => x.status)], [2, ["sent", "sent", "bounced", "sent", "pending"]]);
+  const db2 = fakeOutboxDb([{}, {}]);
+  const late = await deliverOutbox(db2, { deadlineAt: 1 }, { send: async () => ({ ok: true, id: "q" }), configured: true, now: () => 2_000_000_000_000 });
+  assert.strictEqual(late.sent, 0);
+});
+
+test("notifications: everyone is emailed unless they switched that kind off; the actor never is; nothing is queued when email is off", async () => {
+  const { notify } = L("notifications");
+  const queued = [];
+  global.__outbox = { queue: async (_a, rows) => { queued.push(...rows); return rows.map((_, i) => "id" + i); }, schedule: () => {} };
+  const roster = [{ user_id: "u1", email: "one@x.com" }, { user_id: "u2", email: "two@x.com" }, { user_id: "u3", email: "three@x.com" }, { user_id: "actor", email: "actor@x.com" }];
+  const make = ({ prefs, prefError, newly } = {}) => ({
+    from(table) {
+      const b = { select() { return b; }, upsert() { return b; }, in() { return b; }, then(res) { Promise.resolve().then(() => res(table === "notifications" ? { data: (newly ?? ["u1", "u2", "u3"]).map((u) => ({ user_id: u })), error: null } : { data: prefError && !b.retry ? null : prefs ?? [], error: prefError && !b.retry ? { message: "column email_system does not exist" } : null })); } };
+      if (table === "notification_preferences") b.select = (cols) => { b.retry = !String(cols).includes("email_system"); return b; };
+      return b;
+    },
+    rpc: async () => ({ data: roster }),
+  });
+  const input = { organizationId: "O", organizationName: "Acme", actorId: "actor", recipientIds: ["u1", "u2", "u3", "actor"], type: "reminder", title: "T", body: "B", linkPath: "/reminders", dedupeKey: "k1" };
+  await withEnv({ RESEND_API_KEY: "key" }, async () => {
+    await notify(make({ prefs: [{ user_id: "u2", email_reminders: false }] }), input);
+    assert.deepStrictEqual(queued.map((q) => q.toEmail).sort(), ["one@x.com", "three@x.com"], "u2 opted out, actor excluded");
+    assert.strictEqual(queued[0].dedupeKey, "n:k1:" + queued[0].toUserId);
+    assert.ok(queued[0].html.includes("https://app.test/reminders"));
+    queued.length = 0;
+    await notify(make({ prefs: [{ user_id: "u1", email_system: false, email_reminders: false }] }), { ...input, type: "system" });
+    assert.deepStrictEqual(queued.map((q) => q.toUserId).sort(), ["u2", "u3"], "system messages follow their own switch");
+    queued.length = 0;
+    await notify(make({ prefs: [{ user_id: "u3", email_reminders: false }], prefError: true }), input);
+    assert.deepStrictEqual(queued.map((q) => q.toUserId).sort(), ["u1", "u2"], "older preferences still apply if the newest column is missing");
+    queued.length = 0;
+    await notify(make({ newly: [] }), input);
+    assert.strictEqual(queued.length, 0, "already notified: no repeat email");
+    await notify(make(), { ...input, dedupeKey: undefined, type: "assigned" });
+    assert.strictEqual(queued.length, 3);
+    assert.strictEqual(queued[0].dedupeKey, null);
+  });
+  queued.length = 0;
+  await withEnv({ RESEND_API_KEY: undefined }, async () => { await notify(make(), input); });
+  assert.strictEqual(queued.length, 0, "no email is queued while email isn't set up");
 });
 
 // ═══ The daily job at scale ═══

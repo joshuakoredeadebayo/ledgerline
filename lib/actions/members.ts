@@ -7,8 +7,9 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentMembership } from "@/lib/actions/membership";
 import { getSiteUrl } from "@/lib/site-url";
 import { assertPermission, ROLE_LABELS, type Role } from "@/lib/permissions";
-import { sendEmail } from "@/lib/email";
-import { invitationEmail } from "@/lib/email-templates";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { deliverOutbox, queueEmails, scheduleDelivery } from "@/lib/email-outbox";
+import { invitationEmail, memberRemovedEmail, memberRoleChangedEmail } from "@/lib/email-templates";
 
 export type MemberActionState = {
   error?: string;
@@ -63,6 +64,35 @@ async function loadRoster(supabase: any, organizationId: string) {
   return (data ?? []) as { user_id: string; email: string; role: Role; joined_at: string | null }[];
 }
 
+type InviteEmailOutcome = { status: "sent" | "not_configured" | "failed"; error?: string; willRetry?: boolean };
+
+/**
+ * Saves the invitation email in the outbox and sends it straight away, so the person inviting sees what happened.
+ * If email isn't set up yet it stays waiting and goes out as soon as it is; if sending fails and could work later,
+ * it is retried automatically.
+ */
+async function emailInvitation(opts: { organizationId: string; invitationId: string; email: string; message: { subject: string; html: string; text: string }; attempt: string }): Promise<InviteEmailOutcome> {
+  const admin = createAdminClient() as any;
+  const ids = await queueEmails(admin, [
+    {
+      organizationId: opts.organizationId,
+      kind: "invitation",
+      refId: opts.invitationId,
+      toEmail: opts.email,
+      subject: opts.message.subject,
+      html: opts.message.html,
+      text: opts.message.text,
+      dedupeKey: `invite:${opts.invitationId}:${opts.attempt}`,
+    },
+  ]);
+  if (ids.length === 0) return { status: "failed", error: "The email could not be saved to send." };
+  const result = await deliverOutbox(admin, { ids });
+  if (result.notConfigured) return { status: "not_configured" };
+  const outcome = result.outcomes[0];
+  if (outcome?.ok) return { status: "sent" };
+  return { status: "failed", error: outcome?.error ?? "The email could not be sent.", willRetry: outcome?.retryable ?? false };
+}
+
 export async function inviteMember(_prev: MemberActionState, formData: FormData): Promise<MemberActionState> {
   const membership = await getCurrentMembership();
   if (!membership) return { error: "Not signed in." };
@@ -115,16 +145,16 @@ export async function inviteMember(_prev: MemberActionState, formData: FormData)
     link,
     expiresOn: fmtExpiry(invitation.expires_at),
   });
-  const result = await sendEmail({ to: email, ...message });
+  const result = await emailInvitation({ organizationId: membership.organizationId, invitationId: invitation.id, email, message, attempt: "1" });
 
-  if (result.sent) {
+  if (result.status === "sent") {
     return { success: `Invitation emailed to ${email}. You can also share this link yourself:`, inviteLink: link, emailStatus: "sent" };
   }
-  if (result.skipped) {
-    return { success: `Invitation created for ${email}. Email isn't set up yet, so send them this link:`, inviteLink: link, emailStatus: "not_configured" };
+  if (result.status === "not_configured") {
+    return { success: `Invitation created for ${email}. Email isn't set up yet, so it will go out automatically once it is. For now, send them this link:`, inviteLink: link, emailStatus: "not_configured" };
   }
   return {
-    success: `Invitation created for ${email}, but the email couldn't be sent (${result.error}). Send them this link instead:`,
+    success: `Invitation created for ${email}, but the email couldn't be sent: ${result.error} ${result.willRetry ? "We'll keep trying automatically. " : ""}You can send them this link yourself:`,
     inviteLink: link,
     emailStatus: "failed",
   };
@@ -155,17 +185,13 @@ export async function resendInvitation(invitationId: string): Promise<{ error?: 
     link: `${await getSiteUrl()}/signup?invite=${invitation.token}`,
     expiresOn: fmtExpiry(invitation.expires_at),
   });
-  const result = await sendEmail({ to: invitation.email, ...message });
+  const result = await emailInvitation({ organizationId: membership.organizationId, invitationId: invitation.id, email: invitation.email, message, attempt: String(Date.now()) });
 
-  if (!result.sent) {
-    return {
-      error: result.skipped
-        ? "Email isn't set up yet. Copy the link and send it yourself."
-        : `The email couldn't be sent: ${result.error}`,
-    };
-  }
+  if (result.status === "not_configured") return { error: "Email isn't set up yet. It will go out automatically once it is, or copy the link and send it yourself." };
+  if (result.status === "failed") return { error: `The email couldn't be sent: ${result.error}${result.willRetry ? " We'll keep trying automatically." : ""}` };
 
   await logAudit(supabase, membership.organizationId, membership.userId, "invitation.resent", "organization_invitations", invitationId, null, { email: invitation.email });
+  revalidatePath("/settings/members");
   return { success: `Sent again to ${invitation.email}.` };
 }
 
@@ -225,6 +251,12 @@ export async function changeMemberRole(userId: string, newRole: Role): Promise<{
   if (!updated || updated.length === 0) return { error: "The role was not changed. You may not have permission." };
 
   await logAudit(supabase, membership.organizationId, membership.userId, "member.role_changed", "organization_members", updated[0].id, { email: target.email, role: target.role }, { email: target.email, role: newRole });
+
+  // Tell the person (always, whatever their notification settings: their access just changed).
+  const roleMessage = memberRoleChangedEmail({ organizationName: membership.organizationName, roleLabel: ROLE_LABELS[newRole], changedBy: membership.email, link: `${await getSiteUrl()}/dashboard` });
+  const admin = createAdminClient() as any;
+  scheduleDelivery(admin, await queueEmails(admin, [{ organizationId: membership.organizationId, kind: "member", toEmail: target.email, toUserId: userId, ...roleMessage, text: roleMessage.text, dedupeKey: null }]));
+
   revalidatePath("/settings/members");
   return {};
 }
@@ -254,6 +286,12 @@ export async function removeMember(userId: string): Promise<{ error?: string }> 
   if (!removed || removed.length === 0) return { error: "The member was not removed. You may not have permission." };
 
   await logAudit(supabase, membership.organizationId, membership.userId, "member.removed", "organization_members", removed[0].id, { email: target.email, role: target.role }, null);
+
+  // Tell the person they no longer have access.
+  const removedMessage = memberRemovedEmail({ organizationName: membership.organizationName, removedBy: membership.email });
+  const adminClient = createAdminClient() as any;
+  scheduleDelivery(adminClient, await queueEmails(adminClient, [{ organizationId: membership.organizationId, kind: "member", toEmail: target.email, toUserId: userId, ...removedMessage, dedupeKey: null }]));
+
   revalidatePath("/settings/members");
   return {};
 }

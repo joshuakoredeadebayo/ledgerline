@@ -1,3 +1,5 @@
+import { EmailStatusCard, type EmailStatusData } from "@/components/settings/email-status-card";
+import { emailConfig } from "@/lib/email";
 import { getCurrentMembership } from "@/lib/actions/membership";
 import { createClient } from "@/lib/supabase/server";
 import { ROLE_LABELS } from "@/lib/permissions";
@@ -34,6 +36,38 @@ export default async function OrganizationSettingsPage() {
   const { data: lastJob } = showHealth
     ? await supabase.from("job_runs").select("ran_at, ok, message").eq("job", "daily").order("ran_at", { ascending: false }).limit(1).maybeSingle()
     : { data: null };
+
+  // Email: is it set up, and how have recent emails gone?
+  let emailData: EmailStatusData | null = null;
+  if (showHealth) {
+    const cfg = emailConfig();
+    const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
+    const { data: recent } = await supabase.from("email_outbox").select("status").gte("created_at", since).limit(5000);
+    const counts: Record<string, number> = {};
+    for (const r of (recent ?? []) as { status: string }[]) counts[r.status] = (counts[r.status] ?? 0) + 1;
+    const { data: bad } = await supabase
+      .from("email_outbox")
+      .select("id, to_email, kind, last_error, attempts, created_at")
+      .in("status", ["failed", "bounced"])
+      .order("created_at", { ascending: false })
+      .limit(5);
+    emailData = {
+      configured: cfg.configured,
+      keyName: "RESEND_API_KEY",
+      fromName: "EMAIL_FROM",
+      from: cfg.from,
+      sandbox: cfg.sandbox,
+      counts,
+      failures: ((bad ?? []) as any[]).map((r) => ({
+        id: r.id,
+        to: r.to_email,
+        kind: r.kind,
+        error: r.last_error,
+        attempts: r.attempts,
+        when: new Date(r.created_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }),
+      })),
+    };
+  }
 
   const details = [
     { label: "Plan", value: org?.plan ? String(org.plan).replace(/^./, (c: string) => c.toUpperCase()) : "—" },

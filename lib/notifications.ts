@@ -1,9 +1,11 @@
-import { isEmailConfigured, sendEmail } from "@/lib/email";
+import { isEmailConfigured } from "@/lib/email";
+import { queueEmails, scheduleDelivery } from "@/lib/email-outbox";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { notificationEmail } from "@/lib/email-templates";
 import { getSiteUrl } from "@/lib/site-url";
 
 export type NotificationType = "assigned" | "review_requested" | "review_approved" | "review_changes" | "mention" | "reminder" | "system";
-type EmailKind = "assignments" | "reviews" | "mentions" | "reminders";
+type EmailKind = "assignments" | "reviews" | "mentions" | "reminders" | "system";
 
 const EMAIL_KIND: Record<NotificationType, EmailKind | null> = {
   assigned: "assignments",
@@ -12,7 +14,7 @@ const EMAIL_KIND: Record<NotificationType, EmailKind | null> = {
   review_changes: "reviews",
   mention: "mentions",
   reminder: "reminders",
-  system: null,
+  system: "system",
 };
 
 export interface NotifyInput {
@@ -71,10 +73,18 @@ export async function notify(supabase: any, input: NotifyInput): Promise<void> {
     const newlyNotified = new Set(((inserted ?? []) as { user_id: string }[]).map((r) => r.user_id));
     if (newlyNotified.size === 0) return;
 
-    const { data: prefs } = await supabase
+    // Everyone is emailed unless they have switched that kind off. (If the newest preference column hasn't been added to
+    // the database yet, the older ones still apply.)
+    let { data: prefs, error: prefError } = await supabase
       .from("notification_preferences")
-      .select("user_id, email_assignments, email_reviews, email_mentions, email_reminders")
+      .select("user_id, email_assignments, email_reviews, email_mentions, email_reminders, email_system")
       .in("user_id", [...newlyNotified]);
+    if (prefError) {
+      ({ data: prefs } = await supabase
+        .from("notification_preferences")
+        .select("user_id, email_assignments, email_reviews, email_mentions, email_reminders")
+        .in("user_id", [...newlyNotified]));
+    }
     const optedOut = new Set<string>();
     for (const p of (prefs ?? []) as any[]) if (p[`email_${kind}`] === false) optedOut.add(p.user_id);
 
@@ -88,11 +98,21 @@ export async function notify(supabase: any, input: NotifyInput): Promise<void> {
 
     const link = `${await getSiteUrl()}${input.linkPath}`;
     const message = notificationEmail({ title: input.title, body: input.body, link, organizationName: input.organizationName });
-    for (const userId of newlyNotified) {
-      const to = emailById.get(userId);
-      if (!to || optedOut.has(userId)) continue;
-      await sendEmail({ to, ...message });
-    }
+    const queued = [...newlyNotified]
+      .filter((userId) => emailById.get(userId) && !optedOut.has(userId))
+      .map((userId) => ({
+        organizationId: input.organizationId,
+        kind: "notification" as const,
+        toEmail: emailById.get(userId)!,
+        toUserId: userId,
+        subject: message.subject,
+        html: message.html,
+        text: message.text,
+        dedupeKey: input.dedupeKey ? `n:${input.dedupeKey}:${userId}` : null,
+      }));
+    // Saved to the outbox first (so it can be retried and its status seen), then sent after the page has responded.
+    const admin = createAdminClient() as any;
+    scheduleDelivery(admin, await queueEmails(admin, queued));
   } catch (err) {
     console.error("[notify] failed:", err);
   }
