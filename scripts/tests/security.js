@@ -35,6 +35,12 @@ const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:]
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
+// ── Project hygiene ────────────────────────────────────────────────────────────
+test("hygiene: no leftover duplicate folders (old copies of the code that can break the build)", () => {
+  const leftovers = ["lib/lib", "lib/app", "lib/components", "app/(app)/reconciliation/exception", "app/(app)/reconciliation/pending matches"].filter((d) => exists(d));
+  assert.deepStrictEqual(leftovers, [], "delete these folders: they are stray copies and are not used by the app: " + leftovers.join(", "));
+});
+
 // ── Secrets and the browser ────────────────────────────────────────────────────
 const SERVER_ONLY_MARKERS = ["createAdminClient", "lib/supabase/secrets", "lib/security/rate-limit\"", "SUPABASE_SERVICE_ROLE_KEY", "CRON_SECRET", "PLAID_SECRET", "QUICKBOOKS_CLIENT_SECRET", "RESEND_API_KEY"];
 
