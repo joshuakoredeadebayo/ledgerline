@@ -27,6 +27,8 @@ export type Permission =
   | "payroll.view"
   | "payroll.prepare"
   | "payroll.approve"
+  | "inventory.view"
+  | "inventory.manage"
   | "audit_log.view"
   | "audit_log.export";
 
@@ -48,6 +50,8 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "payroll.view",
     "payroll.prepare",
     "payroll.approve",
+    "inventory.view",
+    "inventory.manage",
     "audit_log.view",
     "audit_log.export",
   ],
@@ -71,6 +75,8 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "payroll.view",
     "payroll.prepare",
     "payroll.approve",
+    "inventory.view",
+    "inventory.manage",
     "audit_log.view",
   ],
   accountant: [
@@ -80,8 +86,10 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "reports.view",
     "payroll.view",
     "payroll.prepare",
+    "inventory.view",
+    "inventory.manage",
   ],
-  auditor: ["reconciliation.view", "reports.view", "payroll.view", "audit_log.view", "audit_log.export"],
+  auditor: ["reconciliation.view", "reports.view", "payroll.view", "inventory.view", "audit_log.view", "audit_log.export"],
 };
 
 export function can(role: Role, permission: Permission): boolean {

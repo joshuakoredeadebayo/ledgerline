@@ -45,7 +45,10 @@ as $$
       ('0023', 'Security hardening',
         exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'rate_limits')),
       ('0025', 'Reliable email',
-        exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'email_outbox'))
+        exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'email_outbox')),
+      ('0026', 'Inventory',
+        exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'stock_movements')
+        and exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'inventory_items'))
   )
   select migration, description, applied from checks order by migration;
 $$;

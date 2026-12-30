@@ -35,6 +35,12 @@ const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:]
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
+// ── Project hygiene ────────────────────────────────────────────────────────────
+test("hygiene: no leftover duplicate folders (old copies of the code that can break the build)", () => {
+  const leftovers = ["lib/lib", "lib/app", "lib/components", "app/(app)/reconciliation/exception", "app/(app)/reconciliation/pending matches"].filter((d) => exists(d));
+  assert.deepStrictEqual(leftovers, [], "delete these folders: they are stray copies and are not used by the app: " + leftovers.join(", "));
+});
+
 // ── Secrets and the browser ────────────────────────────────────────────────────
 const SERVER_ONLY_MARKERS = ["createAdminClient", "lib/supabase/secrets", "lib/security/rate-limit\"", "SUPABASE_SERVICE_ROLE_KEY", "CRON_SECRET", "PLAID_SECRET", "QUICKBOOKS_CLIENT_SECRET", "RESEND_API_KEY"];
 
@@ -269,6 +275,29 @@ test("email: the outbox is closed to users (only the server writes it) and its r
   assert.ok(/alter table email_outbox enable row level security/i.test(sql));
   assert.ok(/revoke insert, update, delete on email_outbox from authenticated/i.test(sql));
   assert.ok(/current_role_in_org\(organization_id\) = any \(array\['owner', 'admin'\]\)/.test(sql));
+});
+
+// ── Inventory ──────────────────────────────────────────────────────────────────
+test("inventory: stock only changes through the atomic, version-checked function, and the ledger can't be edited or deleted", () => {
+  const sql = read("supabase/migrations/0026_inventory.sql").replace(/--[^\n]*/g, "");
+  assert.ok(/create trigger guard_stock_movements before update or delete on stock_movements/i.test(sql), "the ledger must be protected by a database guard");
+  assert.ok(/raise exception 'A stock movement cannot be deleted/i.test(sql) && /raise exception 'A stock movement cannot be changed/i.test(sql));
+  assert.ok(/where id = p_item and version = p_expected_version/i.test(sql), "changes must be checked against the version read");
+  const bad = [];
+  for (const f of SRC) {
+    const s = stripComments(read(f));
+    for (const m of s.matchAll(/\.from\(\s*["']stock_movements["']\s*\)([\s\S]{0,400})/g)) if (/\.(insert|delete|upsert)\(/.test(m[1].split(";")[0])) bad.push(f);
+    for (const m of s.matchAll(/\.from\(\s*["']inventory_items["']\s*\)([\s\S]{0,500})/g)) {
+      const stmt = m[1].split(";")[0];
+      if (/\.(update|upsert|insert)\(/.test(stmt) && /(qty_on_hand|stock_value|version)\s*:/.test(stmt)) bad.push(f);
+    }
+  }
+  assert.deepStrictEqual([...new Set(bad)], [], "stock quantity and value must only be written by apply_stock_movements");
+});
+test("inventory: the database functions are open to signed-in people only", () => {
+  const sql = read("supabase/migrations/0026_inventory.sql").replace(/--[^\n]*/g, "");
+  for (const fn of ["apply_stock_movements", "inventory_valuation", "inventory_posting_preview", "post_inventory_period"]) assert.ok(new RegExp(`grant execute on function ${fn}\\([^)]*\\) to authenticated`, "i").test(sql), `${fn} must be granted to signed-in people`);
+  assert.ok(!/grant execute[^;]*\banon\b/i.test(sql));
 });
 
 // ── Uploads ────────────────────────────────────────────────────────────────────

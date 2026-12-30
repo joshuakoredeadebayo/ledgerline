@@ -21,7 +21,7 @@ fs.mkdirSync(out, { recursive: true });
 // ── compile the pure TypeScript modules with the compiler that ships with the project ──
 const sucrase = require(path.join(root, "node_modules/sucrase"));
 const compiled = {};
-for (const f of ["recurring", "recurring-engine", "fetch-all", "vat", "journal-math", "balance-rec", "statement-import", "csv", "cron/maintenance", "search", "reminders", "reminders-engine", "quickbooks/documents", "payroll", "payroll-defaults", "payroll-run", "security/password", "security/redirect", "security/cookies", "security/rate-limit-core", "quickbooks/choose-connection", "quickbooks/errors", "plaid-errors", "cash-flow", "email", "email-webhook", "email-templates", "email-outbox", "notifications"]) {
+for (const f of ["recurring", "recurring-engine", "fetch-all", "vat", "journal-math", "balance-rec", "statement-import", "csv", "cron/maintenance", "search", "reminders", "reminders-engine", "quickbooks/documents", "payroll", "payroll-defaults", "payroll-run", "security/password", "security/redirect", "security/cookies", "security/rate-limit-core", "quickbooks/choose-connection", "quickbooks/errors", "plaid-errors", "cash-flow", "email", "email-webhook", "email-templates", "email-outbox", "notifications", "inventory", "inventory-import", "statement-import"]) {
   const src = fs.readFileSync(path.join(root, "lib", `${f}.ts`), "utf8");
   const file = path.join(out, f.replace(/\//g, "__") + ".js");
   fs.writeFileSync(file, sucrase.transform(src, { transforms: ["typescript", "imports"] }).code);
@@ -55,7 +55,7 @@ fs.writeFileSync(stubQb, "module.exports={getValidAccessToken:async()=>'t',query
 global.__notes = notes;
 const original = Module._resolveFilename;
 Module._resolveFilename = function (request, ...rest) {
-  const map = { "@/lib/recurring": "recurring", "@/lib/fetch-all": "fetch-all", "@/lib/vat": "vat", "@/lib/payroll": "payroll" };
+  const map = { "@/lib/statement-import": "statement-import", "@/lib/inventory": "inventory", "@/lib/recurring": "recurring", "@/lib/fetch-all": "fetch-all", "@/lib/vat": "vat", "@/lib/payroll": "payroll" };
   if (map[request]) return compiled[map[request]];
   if (request === "@/lib/notifications") return stubNotify;
   if (request === "@/lib/utils") return stubUtils;
@@ -850,6 +850,122 @@ test("notifications: everyone is emailed unless they switched that kind off; the
   queued.length = 0;
   await withEnv({ RESEND_API_KEY: undefined }, async () => { await notify(make(), input); });
   assert.strictEqual(queued.length, 0, "no email is queued while email isn't set up");
+});
+
+
+// ═══ Inventory costing ═══
+const U = (n) => BigInt(Math.round(n * 10000)); // quantity or unit cost to 1/10,000
+const C = (n) => BigInt(Math.round(n * 100)); // money to cents
+test("inventory: weighted-average cost works as an accountant would do it by hand", () => {
+  const { applyMovement, averageCost, planMovements } = L("inventory");
+  let s = { qty: 0n, value: 0n };
+  let a = applyMovement(s, { kind: "receipt", qty: U(10), unitCost: U(5) }); s = a.after;
+  assert.deepStrictEqual([a.totalCents, s.qty, s.value], [C(50), U(10), C(50)]);
+  a = applyMovement(s, { kind: "receipt", qty: U(10), unitCost: U(7) }); s = a.after;
+  assert.deepStrictEqual([s.qty, s.value, averageCost(s)], [U(20), C(120), U(6)], "20 units worth 120.00: average 6.00");
+  a = applyMovement(s, { kind: "issue", qty: U(5) }); s = a.after;
+  assert.deepStrictEqual([a.totalCents, a.unitCost, s.qty, s.value], [C(30), U(6), U(15), C(90)]);
+  assert.strictEqual(applyMovement({ qty: 0n, value: 0n }, { kind: "receipt", qty: U(2.5), unitCost: U(12.3456) }).totalCents, C(30.86), "2.5 x 12.3456 = 30.864");
+  const t = applyMovement({ qty: 0n, value: 0n }, { kind: "receipt", qty: U(3), unitCost: U(3.33) }).after;
+  const two = applyMovement(t, { kind: "issue", qty: U(2) });
+  assert.strictEqual(two.totalCents, C(6.66));
+  assert.strictEqual(applyMovement(two.after, { kind: "issue", qty: U(1) }).totalCents, C(3.33));
+  assert.deepStrictEqual(applyMovement(two.after, { kind: "issue", qty: U(1) }).after, { qty: 0n, value: 0n });
+  assert.strictEqual(applyMovement({ qty: U(10), value: C(60) }, { kind: "adjustment_in", qty: U(2) }).totalCents, C(12));
+  assert.strictEqual(applyMovement({ qty: 0n, value: 0n }, { kind: "adjustment_in", qty: U(2), unitCost: U(4) }).totalCents, C(8));
+  const plan = planMovements({ qty: 0n, value: 0n }, [{ kind: "receipt", qty: U(2), unitCost: U(1) }, { kind: "issue", qty: U(5) }]);
+  assert.deepStrictEqual([plan.error.index, /Not enough stock/.test(plan.error.message), plan.applied.length], [2, true, 1]);
+  assert.ok(planMovements({ qty: 0n, value: 0n }, [{ kind: "issue", qty: 0n }]).error, "zero quantity is refused");
+});
+test("inventory: for any history, cost issued + value still on hand equals cost received, to the cent (20,000 random movements)", () => {
+  const { applyMovement } = L("inventory");
+  let seed = 31337; const rnd = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
+  for (let run = 0; run < 40; run++) {
+    let s = { qty: 0n, value: 0n }; let received = 0n; let issued = 0n;
+    for (let i = 0; i < 500; i++) {
+      const r = rnd();
+      if (r < 0.45 || s.qty === 0n) {
+        const m = applyMovement(s, { kind: rnd() < 0.1 ? "opening" : "receipt", qty: BigInt(1 + Math.floor(rnd() * 500000)), unitCost: BigInt(Math.floor(rnd() * 900000)) });
+        received += m.totalCents; s = m.after;
+      } else if (r < 0.9) {
+        const q = rnd() < 0.15 ? s.qty : BigInt(1 + Math.floor(rnd() * Number(s.qty)));
+        const m = applyMovement(s, { kind: rnd() < 0.2 ? "adjustment_out" : "issue", qty: q }); issued += m.totalCents; s = m.after;
+      } else {
+        const m = applyMovement(s, { kind: "adjustment_in", qty: BigInt(1 + Math.floor(rnd() * 20000)), unitCost: 12345n }); received += m.totalCents; s = m.after;
+      }
+      assert.ok(s.qty >= 0n && s.value >= 0n, "stock and value never go negative");
+      if (s.qty === 0n) assert.strictEqual(s.value, 0n, "no value is left on an empty shelf");
+    }
+    assert.strictEqual(issued + s.value, received, `run ${run}: the books must balance`);
+  }
+});
+test("inventory: a long history is worked out fast (200,000 movements)", () => {
+  const { applyMovement } = L("inventory");
+  const t0 = Date.now();
+  let s = { qty: 0n, value: 0n };
+  for (let i = 0; i < 200000; i++) s = applyMovement(s, i % 3 === 2 && s.qty > 20000n ? { kind: "issue", qty: 10000n } : { kind: "receipt", qty: 20000n, unitCost: BigInt(50000 + (i % 977)) }).after;
+  assert.ok(Date.now() - t0 < 3000);
+  assert.ok(s.qty > 0n);
+});
+test("inventory: the average cost shown on screen rounds to the nearest cent, not down", () => {
+  const { averageCostCents } = L("inventory");
+  assert.strictEqual(averageCostCents({ qty: U(30), value: C(200) }), 667n, "200.00 over 30 units is 6.6667 each: 6.67, not 6.66");
+  assert.strictEqual(averageCostCents({ qty: U(3), value: C(10) }), 333n);
+  assert.strictEqual(averageCostCents({ qty: 0n, value: 0n }), 0n);
+  assert.strictEqual(averageCostCents({ qty: U(20), value: C(120) }), 600n);
+});
+test("inventory: quantities and costs are read strictly and shown plainly", () => {
+  const { parseDecimal, formatQty, centsToDecimal, unitsToDecimal, decimalToCents, decimalToUnits } = L("inventory");
+  assert.strictEqual(parseDecimal("12.5"), 125000n);
+  assert.strictEqual(parseDecimal("1,234"), 12340000n);
+  assert.strictEqual(parseDecimal("0.0001"), 1n);
+  for (const bad of ["", "abc", "-1", "1.23456", "1e3", "1.", ".5", "  "]) assert.strictEqual(parseDecimal(bad), null, `refuse ${JSON.stringify(bad)}`);
+  assert.deepStrictEqual([formatQty(125000n), formatQty(10000n), formatQty(1n), formatQty(0n)], ["12.5", "1", "0.0001", "0"]);
+  assert.deepStrictEqual([centsToDecimal(1234n), centsToDecimal(5n), unitsToDecimal(123456n), unitsToDecimal(5n)], ["12.34", "0.05", "12.3456", "0.0005"]);
+  assert.deepStrictEqual([decimalToCents("12.34"), decimalToCents("0.5"), decimalToCents(7), decimalToUnits("12.3456"), decimalToUnits(3)], [1234n, 50n, 700n, 123456n, 30000n]);
+});
+test("inventory: the month's journal entry balances, uses the right accounts, and names anything missing", () => {
+  const { buildInventoryJournal } = L("inventory");
+  const accounts = { inventory_asset: "INV", cogs: "COGS", stock_adjustments: "ADJ", purchases_clearing: "AP" };
+  const j = buildInventoryJournal({ issueCents: 123456n, adjustmentOutCents: 5000n, adjustmentInCents: 1250n, receiptCents: 999999n }, accounts);
+  assert.deepStrictEqual(j.problems, []);
+  const sum = (k) => j.lines.reduce((n, l) => n + Math.round(l[k] * 100), 0);
+  assert.strictEqual(sum("debit"), sum("credit"));
+  assert.deepStrictEqual(j.lines.filter((l) => l.accountId === "COGS").map((l) => l.debit), [1234.56]);
+  assert.deepStrictEqual(j.lines.filter((l) => l.accountId === "AP").map((l) => l.credit), [9999.99]);
+  assert.strictEqual(buildInventoryJournal({ issueCents: 0n, adjustmentOutCents: 0n, adjustmentInCents: 0n, receiptCents: 0n }, {}).lines.length, 0, "nothing to post, nothing needed");
+  const missing = buildInventoryJournal({ issueCents: 100n, adjustmentOutCents: 0n, adjustmentInCents: 0n, receiptCents: 0n }, { inventory_asset: "INV" });
+  assert.ok(missing.problems.some((p) => /Cost of goods sold/.test(p)) && missing.lines.length === 0);
+});
+
+
+test("inventory import: items and opening stock are read strictly, and each problem names its line", () => {
+  const { parseItemsCsv } = L("inventory-import");
+  const ok = parseItemsCsv("SKU,Name,Unit,Reorder point,Opening quantity,Unit cost\nab 1, Blue pen ,box,10,100,2.5\nAB-2,Notebook,,0,,\n\nxy9,Stapler,pcs,5,0,\n");
+  assert.deepStrictEqual(ok.problems, []);
+  assert.deepStrictEqual(ok.rows.map((r) => [r.sku, r.name, r.unit, r.reorderPoint, r.openingQty, r.openingUnitCost, r.row]), [["AB 1", "Blue pen", "box", 100000n, 1000000n, 25000n, 2], ["AB-2", "Notebook", "pcs", 0n, null, null, 3], ["XY9", "Stapler", "pcs", 50000n, null, null, 5]]);
+  const bad = parseItemsCsv("sku;name;qty;cost\nA1;One;5;\nA2;Two;x;1\nA1;Again;1;1\n;NoSku;1;1\nA3;;1;1\nA4;Four;1;1.23456\nA5;Five;2;3");
+  assert.deepStrictEqual(bad.problems.map((p) => p.row), [2, 3, 4, 5, 6, 7]);
+  assert.match(bad.problems[0].message, /needs a unit cost/);
+  assert.match(bad.problems[2].message, /appears twice \(also on line 2\)/);
+  assert.deepStrictEqual(bad.rows.map((r) => r.sku), ["A5"]);
+  assert.match(parseItemsCsv("foo,bar\n1,2").problems[0].message, /“SKU” and “Name”/);
+  assert.match(parseItemsCsv("").problems[0].message, /empty/);
+  const big = "sku,name\n" + Array.from({ length: 5001 }, (_, i) => `S${i},N${i}`).join("\n");
+  assert.match(parseItemsCsv(big).problems[0].message, /at most 5,000/);
+});
+test("inventory import: movements accept the common words for each type, read dates by the whole column, and check costs", () => {
+  const { parseMovementsCsv } = L("inventory-import");
+  const text = "SKU,Date,Type,Quantity,Unit cost,Reference\nab1,25/04/2026,Received,10,5.5,PO-1\nab1,26/04/2026,Sold,3,,INV-9\nab1,27/04/2026,Damaged,1,,\nab1,28/04/2026,adjustment in,2,6,\nab1,29/04/2026,Received,1,,\nab1,30/04/2026,Gift,1,,\nab1,31/04/2026x,Sold,1,,\nab1,01/05/2026,Sold,0,,";
+  const r = parseMovementsCsv(text);
+  assert.deepStrictEqual(r.rows.map((x) => [x.kind, x.date, x.qty, x.unitCost, x.reference]), [["receipt", "2026-04-25", 100000n, 55000n, "PO-1"], ["issue", "2026-04-26", 30000n, null, "INV-9"], ["adjustment_out", "2026-04-27", 10000n, null, null], ["adjustment_in", "2026-04-28", 20000n, 60000n, null]]);
+  assert.deepStrictEqual(r.problems.map((p) => p.row), [6, 7, 8, 9]);
+  assert.match(r.problems[0].message, /needs a unit cost/);
+  assert.match(r.problems[1].message, /isn't one of/);
+  assert.match(r.problems[2].message, /isn't a date/);
+  assert.match(r.problems[3].message, /above zero/);
+  assert.strictEqual(parseMovementsCsv("SKU,Date,Type,Quantity\nA,2026-01-05,in,2,\n").problems[0].message.includes("unit cost"), true);
+  assert.match(parseMovementsCsv("a,b\n1,2").problems[0].message, /“SKU”, “Date”, “Type” and “Quantity”/);
 });
 
 // ═══ The daily job at scale ═══
