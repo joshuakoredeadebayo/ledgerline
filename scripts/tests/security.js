@@ -300,6 +300,11 @@ test("inventory: the database functions are open to signed-in people only", () =
   assert.ok(!/grant execute[^;]*\banon\b/i.test(sql));
 });
 
+test("email: the Email card is placed on the Organization page (owners and admins can see and test email)", () => {
+  const page = read("app/(app)/settings/organization/page.tsx");
+  assert.ok(/<EmailStatusCard\s+data=\{emailData\}/.test(page), "the page prepares the email data but never shows the card");
+});
+
 // ── Uploads ────────────────────────────────────────────────────────────────────
 test("uploads: the only file input has a size limit and the server caps what it accepts", () => {
   const withFile = SRC.filter((f) => /type="file"|\.text\(\)|FormData/.test(read(f)) && /File\b|file\./.test(read(f)) && /type="file"/.test(read(f)));

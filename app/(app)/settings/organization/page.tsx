@@ -93,6 +93,8 @@ export default async function OrganizationSettingsPage() {
         <OrganizationNameForm name={org?.name ?? membership.organizationName} canEdit={membership.role === "owner"} />
       </section>
 
+      {emailData && <EmailStatusCard data={emailData} />}
+
       {showHealth && (
         <section className="rounded-xl border border-ink-100 bg-white p-5 shadow-subtle">
           <h2 className="text-[0.9375rem] font-semibold text-ink-900">Automatic daily job</h2>
