@@ -8,6 +8,8 @@ import { ACTION_BUTTON } from "@/components/ui/action-styles";
 
 export interface EmailStatusData {
   configured: boolean;
+  /** A problem with how the saved key looks (never the key itself), or null. */
+  keyProblem: string | null;
   /** The names of the settings to change (supplied by the server; this file never mentions them itself). */
   keyName: string;
   fromName: string;
@@ -62,6 +64,12 @@ export function EmailStatusCard({ data }: { data: EmailStatusData }) {
           )}
         </div>
       </div>
+
+      {data.configured && data.keyProblem && (
+        <p role="alert" className="mt-4 rounded-lg bg-status-exceptionBg px-3 py-2.5 text-sm text-status-exception">
+          <span className="font-medium">Check the email key.</span> {data.keyProblem}
+        </p>
+      )}
 
       {!data.configured ? (
         <p className="mt-4 rounded-lg bg-status-exceptionBg px-3 py-2.5 text-sm text-status-exception">

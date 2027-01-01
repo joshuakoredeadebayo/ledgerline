@@ -1,5 +1,5 @@
 import { EmailStatusCard, type EmailStatusData } from "@/components/settings/email-status-card";
-import { emailConfig } from "@/lib/email";
+import { apiKeyProblem, emailConfig } from "@/lib/email";
 import { getCurrentMembership } from "@/lib/actions/membership";
 import { createClient } from "@/lib/supabase/server";
 import { ROLE_LABELS } from "@/lib/permissions";
@@ -53,6 +53,7 @@ export default async function OrganizationSettingsPage() {
       .limit(5);
     emailData = {
       configured: cfg.configured,
+      keyProblem: apiKeyProblem(process.env.RESEND_API_KEY),
       keyName: "RESEND_API_KEY",
       fromName: "EMAIL_FROM",
       from: cfg.from,

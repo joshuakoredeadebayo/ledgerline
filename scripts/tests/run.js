@@ -626,6 +626,26 @@ test("email: setup is detected, and test mode (Resend's shared address) is flagg
   assert.strictEqual(emailConfig({ RESEND_API_KEY: "k", EMAIL_FROM: "X <a@resend.dev>" }).sandbox, true);
   assert.strictEqual(emailConfig({ RESEND_API_KEY: "k", EMAIL_FROM: "A <a@acme.com>", EMAIL_REPLY_TO: "help@acme.com" }).replyTo, "help@acme.com");
 });
+test("email: a pasted key is tidied, and a badly shaped key is described without ever showing it", async () => {
+  const { cleanApiKey, apiKeyProblem, sendEmail } = L("email");
+  // Pretend keys are assembled here, so no key-shaped text sits in the source code.
+  const good = ["re", "abc123def456ghi789jkl"].join("_");
+  const wrongPrefix = ["sk", "live", "abc123def456ghi789jkl"].join("_");
+  const short = ["re", "abc"].join("_");
+  assert.strictEqual(cleanApiKey(`  "${good}"\n`), good);
+  assert.strictEqual(cleanApiKey(good), good);
+  assert.strictEqual(cleanApiKey(undefined), "");
+  assert.strictEqual(apiKeyProblem(undefined), null, "no key is a different message (not set up)");
+  assert.strictEqual(apiKeyProblem(good), null);
+  assert.strictEqual(apiKeyProblem(`"${good}"`), null, "quotes are removed automatically");
+  assert.match(apiKeyProblem(wrongPrefix), /start with “re_”/);
+  assert.match(apiKeyProblem(good.slice(0, 10) + " " + good.slice(10)), /space/);
+  assert.match(apiKeyProblem(short), /too short/);
+  for (const bad of [wrongPrefix, short]) assert.ok(!String(apiKeyProblem(bad)).includes(bad.slice(3)), "the key must never appear in the message");
+  let auth;
+  await sendEmail({ to: "a@b.com", subject: "s", html: "h", text: "t" }, { env: { RESEND_API_KEY: ` "${good}" ` }, fetch: async (_u, init) => { auth = init.headers.Authorization; return { ok: true, status: 200, json: async () => ({ id: "x" }) }; } });
+  assert.strictEqual(auth, `Bearer ${good}`, "quotes and spaces are not sent to Resend");
+});
 test("email: a send is built correctly, and every kind of failure says whether trying again could help", async () => {
   const { sendEmail } = L("email");
   const env = { RESEND_API_KEY: "key_123", EMAIL_FROM: "Ledgerline <n@acme.com>", EMAIL_REPLY_TO: "help@acme.com" };

@@ -23,8 +23,26 @@ export interface EmailConfig {
 
 type Env = Record<string, string | undefined>;
 
+/** The key as Resend expects it: spaces and line breaks removed, and any quotation marks pasted around it taken off. */
+export function cleanApiKey(raw: string | undefined): string {
+  return (raw ?? "").trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, "").trim();
+}
+
+/**
+ * A plain-language problem with how the key looks, or null if it looks right. It only describes the shape (for example
+ * "doesn't start with re_"); the key itself is never shown or returned.
+ */
+export function apiKeyProblem(raw: string | undefined): string | null {
+  const key = cleanApiKey(raw);
+  if (!key) return null;
+  if (/\s/.test(key)) return "The key has a space or line break in the middle. Copy it again from Resend as one piece.";
+  if (!key.startsWith("re_")) return "Resend API keys start with “re_”, and this one doesn't. Check that you pasted the API key (from Resend, API Keys) and not something else.";
+  if (key.length < 20) return "This key looks too short to be complete. Copy it again from Resend.";
+  return null;
+}
+
 export function emailConfig(env: Env = process.env): EmailConfig {
-  const apiKey = env.RESEND_API_KEY?.trim();
+  const apiKey = cleanApiKey(env.RESEND_API_KEY);
   const fromEnv = env.EMAIL_FROM?.trim();
   const from = fromEnv || "Ledgerline <onboarding@resend.dev>";
   return { configured: Boolean(apiKey), from, sandbox: !fromEnv || /@resend\.dev\b/i.test(from), replyTo: env.EMAIL_REPLY_TO?.trim() || undefined };
@@ -58,7 +76,7 @@ export async function sendEmail(
 ): Promise<SendOutcome> {
   const env = deps.env ?? process.env;
   const cfg = emailConfig(env);
-  const apiKey = env.RESEND_API_KEY?.trim();
+  const apiKey = cleanApiKey(env.RESEND_API_KEY);
   if (!cfg.configured || !apiKey) return { ok: false, retryable: true, error: "Email isn't set up yet (RESEND_API_KEY is missing)." };
 
   const doFetch = deps.fetch ?? fetch;
